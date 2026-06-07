@@ -12,6 +12,9 @@ venv/
 !.env.example
 !.env.local.example
 
+# MCP server config (contains a GitHub PAT — do not commit)
+.mcp.json
+
 # --- Vector store data (persisted Chroma DB) ---
 backend/data/chroma/
 !backend/data/.gitkeep
@@ -26,3 +29,6 @@ npm-debug.log*
 .DS_Store
 .idea/
 .vscode/
+
+# Local Claude Code project memory (not for the repo)
+CLAUDE.md
