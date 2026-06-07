@@ -1,0 +1,28 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# --- Secrets / env ---
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# --- Vector store data (persisted Chroma DB) ---
+backend/data/chroma/
+!backend/data/.gitkeep
+
+# --- Node / Next.js ---
+node_modules/
+.next/
+out/
+npm-debug.log*
+
+# --- OS / editor ---
+.DS_Store
+.idea/
+.vscode/

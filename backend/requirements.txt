@@ -1,0 +1,27 @@
+# DocChat backend — pinned to exact versions for reproducible builds.
+# Verify/refresh against PyPI before first install (see README).
+
+# --- Web framework ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.18
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# --- Document parsing ---
+pypdf==5.1.0
+
+# --- Embeddings (local, free) ---
+sentence-transformers==3.3.1
+
+# --- Vector store ---
+chromadb==0.5.23
+
+# --- LLM providers (only the active one is required at runtime) ---
+groq==0.13.1
+anthropic==0.42.0
+openai==1.59.6
+
+# --- Testing ---
+pytest==8.3.4
+httpx==0.28.1
