@@ -11,10 +11,10 @@ pydantic-settings==2.7.1
 # --- Document parsing ---
 pypdf==5.1.0
 
-# --- Embeddings (local, free) ---
-sentence-transformers==3.3.1
-
-# --- Vector store ---
+# --- Vector store + embeddings ---
+# Embeddings use ChromaDB's built-in ONNX function (all-MiniLM-L6-v2 on
+# onnxruntime, a chromadb dependency) — no torch/sentence-transformers needed,
+# which keeps the install CPU-only and ~450MB lighter.
 chromadb==0.5.23
 
 # --- LLM providers (only the active one is required at runtime) ---

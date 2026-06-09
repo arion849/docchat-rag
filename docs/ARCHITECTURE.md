@@ -7,8 +7,9 @@ to be read alongside the code stubs in `backend/app/`.
 
 - **Verifiable answers.** Every answer ships with the source chunks that
   produced it, so users can check the model rather than trust it blindly.
-- **Zero embedding cost.** Embeddings run locally via `sentence-transformers`;
-  only the final generation step calls an external LLM.
+- **Zero embedding cost.** Embeddings run locally via ChromaDB's built-in
+  ONNX function (all-MiniLM-L6-v2 on `onnxruntime`); only the final generation
+  step calls an external LLM.
 - **Provider independence.** The LLM is hidden behind a small interface so the
   default (Groq, free) can be swapped for Claude or GPT-4o with one env var.
 - **Clean, legible structure.** Routers, services, models, and the LLM layer
@@ -27,8 +28,9 @@ file ──▶ validate type/size ──▶ extract_text ──▶ chunk_text
   TXT, then whitespace normalization.
 - **Chunking**: fixed-size character windows (`CHUNK_SIZE`) with overlap
   (`CHUNK_OVERLAP`) so context isn't severed at boundaries.
-- **Embedding** (`services/embeddings.py`): `all-MiniLM-L6-v2`, normalized
-  vectors, model loaded once and cached.
+- **Embedding** (`services/embeddings.py`): `all-MiniLM-L6-v2` via chromadb's
+  bundled ONNX function (no torch dependency); the ~80MB model downloads on
+  first use and is cached, the function instance is created once and reused.
 - **Persistence** (`services/vector_store.py`): each chunk stored in ChromaDB
   with metadata `{document_id, chunk_index}`; ids are `f"{document_id}:{i}"`.
 
@@ -71,7 +73,7 @@ never hardcoded.
 
 | Decision | Why | Trade-off |
 |---|---|---|
-| Local embeddings (MiniLM) | Free, fast, offline | Lower ceiling than hosted embedding models |
+| Local ONNX embeddings (MiniLM via chromadb) | Free, fast, CPU-only — no torch (~450MB lighter install) | Lower ceiling than hosted embedding models; fixed to one model |
 | ChromaDB persistent local | Zero infra, easy demo | Single-node; not for large-scale multi-tenant use |
 | Character chunking + overlap | Simple, predictable | Less semantically aware than recursive/token splitting |
 | Groq `llama-3.3-70b-versatile` default | Free tier, strong quality | Rate-limited on free tier |

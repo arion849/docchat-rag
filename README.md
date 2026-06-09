@@ -39,7 +39,7 @@ flowchart TD
 
     subgraph Pipeline["Services"]
         CH[Chunking<br/>pypdf + splitter]
-        EM[Embeddings<br/>sentence-transformers]
+        EM[Embeddings<br/>ONNX MiniLM via ChromaDB]
         VS[(ChromaDB<br/>persistent vector store)]
         RAG[RAG orchestrator]
     end
@@ -153,4 +153,4 @@ Scaffold complete — folder structure, documented stubs, config, docs, and CI a
 
 ## License
 
-MIT (add a `LICENSE` file before publishing).
+MIT — see [LICENSE](LICENSE).

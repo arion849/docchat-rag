@@ -30,7 +30,9 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
 
     # --- Embeddings (local, free) ------------------------------------------
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    # ChromaDB's built-in ONNX function; model name is informational since
+    # ONNXMiniLM_L6_V2 is fixed to this model.
+    embedding_model: str = "all-MiniLM-L6-v2"
 
     # --- Vector store ------------------------------------------------------
     chroma_persist_dir: str = "./data/chroma"
