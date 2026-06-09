@@ -7,25 +7,16 @@ is downloaded on first use and cached locally. Runs on CPU, no API cost.
 
 from functools import lru_cache
 
-from app.config import settings
+from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 
 @lru_cache
-def get_embedder():
-    """Lazily create and cache the ONNX embedding function.
-
-    TODO:
-        from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
-        return ONNXMiniLM_L6_V2()
-    """
-    raise NotImplementedError
+def get_embedder() -> ONNXMiniLM_L6_V2:
+    """Lazily create and cache the ONNX embedding function."""
+    return ONNXMiniLM_L6_V2()
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
-    """Return an embedding vector for each input text.
-
-    TODO:
-        - embedder = get_embedder()
-        - return embedder(texts)   # ONNXMiniLM_L6_V2 is callable on list[str]
-    """
-    raise NotImplementedError
+    """Return an embedding vector for each input text."""
+    embedder = get_embedder()
+    return [[float(value) for value in vector] for vector in embedder(texts)]

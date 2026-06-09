@@ -1,0 +1,71 @@
+"""Unit tests for text extraction and chunking (pure functions, offline)."""
+
+import pytest
+
+from app.services.chunking import chunk_text, extract_text
+
+
+# --- chunk_text ----------------------------------------------------------
+
+
+def test_short_text_returns_single_chunk():
+    assert chunk_text("Hello world.", chunk_size=100, overlap=20) == ["Hello world."]
+
+
+def test_empty_text_returns_no_chunks():
+    assert chunk_text("   \n\n  ", chunk_size=100, overlap=20) == []
+
+
+def test_chunks_respect_size_and_overlap():
+    text = "abcdefghij" * 100  # 1000 chars, no natural break points
+    chunks = chunk_text(text, chunk_size=200, overlap=50)
+
+    assert all(len(chunk) <= 200 for chunk in chunks)
+    # Consecutive chunks share exactly the overlap region.
+    for current, following in zip(chunks, chunks[1:]):
+        assert current[-50:] == following[:50]
+    # Nothing is lost: de-overlapped chunks reconstruct the original text.
+    assert "".join(c[:150] for c in chunks[:-1]) + chunks[-1] == text
+
+
+def test_prefers_paragraph_boundary():
+    text = "x" * 120 + "\n\n" + "y" * 300
+    chunks = chunk_text(text, chunk_size=200, overlap=20)
+    assert chunks[0] == "x" * 120
+
+
+def test_prefers_sentence_boundary_over_hard_cut():
+    text = "A sentence ends here. " * 20  # ~440 chars, no paragraphs
+    chunks = chunk_text(text, chunk_size=200, overlap=20)
+    assert chunks[0].endswith(".")
+
+
+def test_overlap_must_be_smaller_than_chunk_size():
+    with pytest.raises(ValueError):
+        chunk_text("some text", chunk_size=10, overlap=10)
+
+
+def test_chunk_size_must_be_positive():
+    with pytest.raises(ValueError):
+        chunk_text("some text", chunk_size=0, overlap=0)
+
+
+# --- extract_text --------------------------------------------------------
+
+
+def test_extract_txt_utf8():
+    assert extract_text("héllo wörld".encode(), "text/plain") == "héllo wörld"
+
+
+def test_extract_txt_latin1_fallback():
+    assert extract_text(b"caf\xe9", "text/plain") == "café"
+
+
+def test_extract_normalizes_whitespace():
+    raw = b"first   line\t here\r\n\r\n\r\n\r\nsecond  paragraph  "
+    assert extract_text(raw, "text/plain") == "first line here\n\nsecond paragraph"
+
+
+def test_extract_rejects_unknown_content_type():
+    with pytest.raises(ValueError):
+        extract_text(b"data", "application/json")

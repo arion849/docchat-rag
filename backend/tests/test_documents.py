@@ -1,5 +1,7 @@
 """Tests for the document upload endpoint."""
 
+from app.services import embeddings, vector_store
+
 
 def test_health_ok(client):
     """Sanity check that the app boots and the health route works."""
@@ -8,23 +10,43 @@ def test_health_ok(client):
     assert resp.json()["status"] == "ok"
 
 
-def test_upload_txt_returns_document_id(client, sample_txt_bytes):
-    """Uploading a TXT file should return a document_id and chunk count.
+def test_upload_txt_returns_document_id(client, sample_txt_bytes, monkeypatch):
+    """Uploading a TXT file should return a document_id and chunk count."""
+    stored: dict = {}
 
-    TODO (once implemented):
-        files = {"file": ("sample.txt", sample_txt_bytes, "text/plain")}
-        resp = client.post("/documents/upload", files=files)
-        assert resp.status_code == 200
-        body = resp.json()
-        assert body["num_chunks"] >= 1
-        assert body["document_id"]
-    """
-    pass
+    def fake_add_chunks(document_id, chunks, vectors):
+        stored["document_id"] = document_id
+        stored["chunks"] = chunks
+        stored["vectors"] = vectors
+
+    monkeypatch.setattr(
+        embeddings, "embed_texts", lambda texts: [[0.1, 0.2, 0.3] for _ in texts]
+    )
+    monkeypatch.setattr(vector_store, "add_chunks", fake_add_chunks)
+
+    files = {"file": ("sample.txt", sample_txt_bytes, "text/plain")}
+    resp = client.post("/documents/upload", files=files)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["num_chunks"] >= 1
+    assert body["document_id"] == stored["document_id"]
+    assert body["filename"] == "sample.txt"
+    assert len(stored["chunks"]) == body["num_chunks"]
+    assert len(stored["vectors"]) == body["num_chunks"]
 
 
 def test_upload_rejects_unsupported_type(client):
-    """Non-PDF/TXT uploads should be rejected with 400.
+    """Non-PDF/TXT uploads should be rejected with 400."""
+    files = {"file": ("data.json", b"{}", "application/json")}
+    resp = client.post("/documents/upload", files=files)
+    assert resp.status_code == 400
+    assert "Unsupported file type" in resp.json()["detail"]
 
-    TODO (once implemented): assert resp.status_code == 400
-    """
-    pass
+
+def test_upload_rejects_empty_file(client, monkeypatch):
+    """A file with no extractable text should be rejected with 400."""
+    files = {"file": ("empty.txt", b"   \n  ", "text/plain")}
+    resp = client.post("/documents/upload", files=files)
+    assert resp.status_code == 400
+    assert "No extractable text" in resp.json()["detail"]

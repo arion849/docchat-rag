@@ -16,6 +16,9 @@ pypdf==5.1.0
 # onnxruntime, a chromadb dependency) — no torch/sentence-transformers needed,
 # which keeps the install CPU-only and ~450MB lighter.
 chromadb==0.5.23
+# Transitive pin: chromadb 0.5.x calls posthog.capture() with the pre-6.0
+# signature; newer posthog logs "Failed to send telemetry event" errors.
+posthog==5.4.0
 
 # --- LLM providers (only the active one is required at runtime) ---
 groq==0.13.1

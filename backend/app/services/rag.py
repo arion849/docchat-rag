@@ -16,23 +16,25 @@ SYSTEM_PROMPT = (
 
 
 def build_prompt(question: str, sources: list[SourceChunk]) -> str:
-    """Assemble a grounded user prompt from retrieved chunks.
-
-    TODO:
-        - Number each source chunk for easy citation.
-        - Clearly separate CONTEXT from the QUESTION.
-    """
-    raise NotImplementedError
+    """Assemble a grounded user prompt from retrieved chunks."""
+    if sources:
+        context = "\n\n".join(
+            f"[Source {i}]\n{source.text}"
+            for i, source in enumerate(sources, start=1)
+        )
+    else:
+        context = "(no relevant context found)"
+    return f"CONTEXT:\n{context}\n\nQUESTION:\n{question}"
 
 
 def answer_question(payload: QueryRequest) -> QueryResponse:
-    """End-to-end RAG for a single question.
-
-    TODO:
-        1. q_emb = embeddings.embed_texts([payload.question])[0]
-        2. hits = vector_store.query_chunks(q_emb, document_id=payload.document_id)
-        3. prompt = build_prompt(payload.question, hits)
-        4. llm = get_llm(); answer = llm.complete(SYSTEM_PROMPT, prompt)
-        5. return QueryResponse(answer=..., sources=..., model=llm.model)
-    """
-    raise NotImplementedError
+    """End-to-end RAG for a single question."""
+    question_embedding = embeddings.embed_texts([payload.question])[0]
+    hits = vector_store.query_chunks(
+        question_embedding, document_id=payload.document_id
+    )
+    sources = [SourceChunk(**hit) for hit in hits]
+    prompt = build_prompt(payload.question, sources)
+    llm = get_llm()
+    answer = llm.complete(SYSTEM_PROMPT, prompt)
+    return QueryResponse(answer=answer, sources=sources, model=llm.model)

@@ -1,15 +1,19 @@
 """Document upload + ingestion endpoint.
 
-Flow (to implement):
-    1. Validate file type (PDF or TXT) and size.
-    2. Extract raw text.
-    3. Chunk -> embed -> persist to the vector store.
-    4. Return a document_id and chunk count.
+Flow: validate file type/size -> extract text -> chunk -> embed -> persist
+to the vector store -> return a document_id and chunk count.
 """
+
+import logging
+from uuid import uuid4
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
+from app.config import settings
 from app.models.schemas import UploadResponse
+from app.services import chunking, embeddings, vector_store
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -17,13 +21,42 @@ SUPPORTED_TYPES = {"application/pdf", "text/plain"}
 
 
 @router.post("/upload", response_model=UploadResponse)
-async def upload_document(file: UploadFile = File(...)) -> UploadResponse:
-    """Ingest a PDF or TXT file into the vector store.
+def upload_document(file: UploadFile = File(...)) -> UploadResponse:
+    """Ingest a PDF or TXT file into the vector store."""
+    if file.content_type not in SUPPORTED_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type: {file.content_type}. "
+            "Upload a PDF or TXT file.",
+        )
 
-    TODO:
-        - Reject unsupported content types / oversized files.
-        - Call services.chunking.extract_text(file).
-        - Call services.embeddings + services.vector_store to persist.
-        - Generate and return a stable document_id.
-    """
-    raise HTTPException(status_code=501, detail="Not implemented yet.")
+    file_bytes = file.file.read()
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    if len(file_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the {settings.max_upload_mb}MB upload limit.",
+        )
+
+    text = chunking.extract_text(file_bytes, file.content_type)
+    if not text:
+        raise HTTPException(
+            status_code=400, detail="No extractable text found in the file."
+        )
+
+    chunks = chunking.chunk_text(text)
+    vectors = embeddings.embed_texts(chunks)
+    document_id = uuid4().hex
+    vector_store.add_chunks(document_id, chunks, vectors)
+
+    logger.info(
+        "Ingested %s as document_id=%s (%d chunks)",
+        file.filename,
+        document_id,
+        len(chunks),
+    )
+    return UploadResponse(
+        document_id=document_id,
+        filename=file.filename or "upload",
+        num_chunks=len(chunks),
+    )
