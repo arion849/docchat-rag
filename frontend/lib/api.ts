@@ -25,27 +25,39 @@ export interface UploadResponse {
   num_chunks: number;
 }
 
-/** Upload a PDF/TXT file for ingestion. TODO: implement fetch + error handling. */
-export async function uploadDocument(_file: File): Promise<UploadResponse> {
-  // const form = new FormData();
-  // form.append("file", _file);
-  // const res = await fetch(`${BASE_URL}/documents/upload`, { method: "POST", body: form });
-  // if (!res.ok) throw new Error(await res.text());
-  // return res.json();
-  throw new Error("Not implemented yet.");
+/** Extract a readable message from a FastAPI error response. */
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body.detail === "string") return body.detail;
+    return JSON.stringify(body.detail ?? body);
+  } catch {
+    return `Request failed (${res.status})`;
+  }
 }
 
-/** Ask a question against an ingested document. TODO: implement. */
+/** Upload a PDF/TXT file for ingestion. */
+export async function uploadDocument(file: File): Promise<UploadResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${BASE_URL}/documents/upload`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+/** Ask a question against an ingested document. */
 export async function askQuestion(
-  _question: string,
-  _documentId: string | null,
+  question: string,
+  documentId: string | null,
 ): Promise<QueryResponse> {
-  // const res = await fetch(`${BASE_URL}/query`, {
-  //   method: "POST",
-  //   headers: { "Content-Type": "application/json" },
-  //   body: JSON.stringify({ question: _question, document_id: _documentId }),
-  // });
-  // if (!res.ok) throw new Error(await res.text());
-  // return res.json();
-  throw new Error("Not implemented yet.");
+  const res = await fetch(`${BASE_URL}/query`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, document_id: documentId }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
 }

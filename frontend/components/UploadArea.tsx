@@ -14,14 +14,23 @@ interface UploadAreaProps {
 
 export default function UploadArea({ onUploaded }: UploadAreaProps) {
   const [status, setStatus] = useState<string>("");
+  const [error, setError] = useState<string>("");
+  const [uploading, setUploading] = useState(false);
 
-  async function handleFile(_file: File) {
-    // TODO:
-    //   setStatus("Uploading...");
-    //   const res = await uploadDocument(_file);
-    //   onUploaded(res.document_id);
-    //   setStatus(`Ingested ${res.filename} (${res.num_chunks} chunks).`);
-    setStatus("Upload not implemented yet.");
+  async function handleFile(file: File) {
+    setUploading(true);
+    setError("");
+    setStatus(`Uploading ${file.name}...`);
+    try {
+      const res = await uploadDocument(file);
+      onUploaded(res.document_id);
+      setStatus(`Ingested ${res.filename} (${res.num_chunks} chunks). Ask away!`);
+    } catch (err) {
+      setStatus("");
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
   }
 
   return (
@@ -32,13 +41,15 @@ export default function UploadArea({ onUploaded }: UploadAreaProps) {
       <input
         type="file"
         accept=".pdf,.txt"
-        className="mt-3 text-sm"
+        disabled={uploading}
+        className="mt-3 text-sm disabled:opacity-40"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void handleFile(f);
         }}
       />
       {status && <p className="mt-3 text-xs text-gray-500">{status}</p>}
+      {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
     </section>
   );
 }
