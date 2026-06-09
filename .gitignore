@@ -32,3 +32,4 @@ npm-debug.log*
 
 # Local Claude Code project memory (not for the repo)
 CLAUDE.md
+.venv/
