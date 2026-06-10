@@ -32,7 +32,16 @@ file ──▶ validate type/size ──▶ extract_text ──▶ chunk_text
   bundled ONNX function (no torch dependency); the ~80MB model downloads on
   first use and is cached, the function instance is created once and reused.
 - **Persistence** (`services/vector_store.py`): each chunk stored in ChromaDB
-  with metadata `{document_id, chunk_index}`; ids are `f"{document_id}:{i}"`.
+  with metadata `{document_id, chunk_index, filename, ingested_at}`; ids are
+  `f"{document_id}:{i}"`.
+
+### Document management (`GET /documents`, `DELETE /documents/{id}`)
+
+Listing aggregates chunk metadata into one entry per document (newest
+first) — fine at demo scale, where a handful of documents live in the
+store. Deletion removes all of a document's chunk ids. The frontend
+surfaces both as a "shelf" on the landing card, so a returning visitor can
+reopen or clean up earlier uploads.
 
 ### Query (`POST /query`, `POST /query/stream`)
 
@@ -93,7 +102,6 @@ never hardcoded.
 ## 6. Possible extensions
 
 - Token-aware / recursive chunking
-- Multi-document management UI and per-document deletion
 - Re-ranking retrieved chunks before generation
 - Auth + per-user collections for a multi-tenant version
 

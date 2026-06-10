@@ -40,6 +40,8 @@ Demo recording: drop a `demo.gif` into `docs/` and uncomment:
 - Clean **FastAPI** backend (routers / services / models) and a
   **Next.js + Tailwind** frontend
 - **One-click sample document** — try the demo without uploading anything
+- **Document shelf** — previously ingested documents are listed on the
+  landing card; reopen one with a click or delete it
 - **Per-IP rate limiting** so the public demo can run safely on a shared LLM key
 - **Pytest** suite (offline, mocked providers) and **GitHub Actions** CI
 - No hardcoded secrets — everything via environment variables

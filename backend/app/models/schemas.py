@@ -15,6 +15,21 @@ class UploadResponse(BaseModel):
     num_chunks: int = Field(..., description="Chunks created and embedded.")
 
 
+class DocumentInfo(BaseModel):
+    """A stored document, as listed by GET /documents."""
+
+    document_id: str
+    filename: str
+    num_chunks: int
+
+
+class DeleteResponse(BaseModel):
+    """Returned after a document is deleted."""
+
+    document_id: str
+    num_chunks_deleted: int
+
+
 class ChatTurn(BaseModel):
     """One prior question/answer pair, used for follow-up questions."""
 

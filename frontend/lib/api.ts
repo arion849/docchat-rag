@@ -37,6 +37,12 @@ export interface UploadResponse {
   num_chunks: number;
 }
 
+export interface DocumentInfo {
+  document_id: string;
+  filename: string;
+  num_chunks: number;
+}
+
 /** Extract a readable message from a FastAPI error response. */
 async function errorMessage(res: Response): Promise<string> {
   try {
@@ -65,6 +71,21 @@ export async function loadSampleDocument(): Promise<UploadResponse> {
   const res = await fetch(`${BASE_URL}/documents/sample`, { method: "POST" });
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
+}
+
+/** List the ingested documents, newest first. */
+export async function listDocuments(): Promise<DocumentInfo[]> {
+  const res = await fetch(`${BASE_URL}/documents`);
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+/** Delete a document and all of its passages. */
+export async function deleteDocument(documentId: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/documents/${documentId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
 }
 
 /** Ask a question against an ingested document, with prior turns for follow-ups. */

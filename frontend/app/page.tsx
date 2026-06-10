@@ -12,8 +12,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   askQuestionStream,
+  deleteDocument,
+  listDocuments,
   loadSampleDocument,
   uploadDocument,
+  type DocumentInfo,
   type QueryResponse,
 } from "@/lib/api";
 import ChatInterface from "@/components/ChatInterface";
@@ -58,8 +61,37 @@ export default function Home() {
   // <lg the verification panel is a bottom sheet; this drives its visibility
   const [sheetOpen, setSheetOpen] = useState(false);
 
+  // documents already in the store, offered on the landing card
+  const [savedDocs, setSavedDocs] = useState<DocumentInfo[]>([]);
+
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  useEffect(() => {
+    if (phase !== "empty") return;
+    // Best-effort: the landing card just omits the list if this fails.
+    listDocuments().then(setSavedDocs).catch(() => setSavedDocs([]));
+  }, [phase]);
+
+  function openSaved(d: DocumentInfo) {
+    setDoc({
+      documentId: d.document_id,
+      filename: d.filename,
+      numChunks: d.num_chunks,
+      sizeLabel: "stored",
+    });
+    setPhase("ready");
+  }
+
+  async function handleDeleteSaved(documentId: string) {
+    setUploadError("");
+    try {
+      await deleteDocument(documentId);
+      setSavedDocs((prev) => prev.filter((d) => d.document_id !== documentId));
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Delete failed.");
+    }
+  }
 
   async function handleFile(file: File) {
     if (phase === "ingesting") return;
@@ -222,8 +254,11 @@ export default function Home() {
               step={step}
               pendingFile={pendingFile}
               error={uploadError}
+              saved={savedDocs}
               onFile={handleFile}
               onSample={handleSample}
+              onOpenSaved={openSaved}
+              onDeleteSaved={handleDeleteSaved}
             />
           ) : (
             <ChatInterface

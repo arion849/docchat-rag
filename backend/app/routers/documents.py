@@ -10,7 +10,7 @@ from uuid import uuid4
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from app.config import settings
-from app.models.schemas import UploadResponse
+from app.models.schemas import DeleteResponse, DocumentInfo, UploadResponse
 from app.rate_limit import limiter
 from app.services import chunking, embeddings, sample_doc, vector_store
 
@@ -49,7 +49,8 @@ def upload_document(request: Request, file: UploadFile = File(...)) -> UploadRes
     chunks = chunking.chunk_text(text)
     vectors = embeddings.embed_texts(chunks)
     document_id = uuid4().hex
-    vector_store.add_chunks(document_id, chunks, vectors)
+    filename = file.filename or "upload"
+    vector_store.add_chunks(document_id, chunks, vectors, filename)
 
     logger.info(
         "Ingested %s as document_id=%s (%d chunks)",
@@ -59,7 +60,7 @@ def upload_document(request: Request, file: UploadFile = File(...)) -> UploadRes
     )
     return UploadResponse(
         document_id=document_id,
-        filename=file.filename or "upload",
+        filename=filename,
         num_chunks=len(chunks),
     )
 
@@ -74,3 +75,21 @@ def load_sample_document(request: Request) -> UploadResponse:
         filename=filename,
         num_chunks=num_chunks,
     )
+
+
+@router.get("", response_model=list[DocumentInfo])
+@limiter.limit(lambda: settings.rate_limit_query)
+def list_documents(request: Request) -> list[DocumentInfo]:
+    """List the ingested documents, newest first."""
+    return [DocumentInfo(**doc) for doc in vector_store.list_documents()]
+
+
+@router.delete("/{document_id}", response_model=DeleteResponse)
+@limiter.limit(lambda: settings.rate_limit_upload)
+def delete_document(request: Request, document_id: str) -> DeleteResponse:
+    """Delete a document and all of its chunks from the vector store."""
+    deleted = vector_store.delete_document(document_id)
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    logger.info("Deleted document_id=%s (%d chunks)", document_id, deleted)
+    return DeleteResponse(document_id=document_id, num_chunks_deleted=deleted)

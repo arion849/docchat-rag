@@ -26,6 +26,6 @@ def ensure_sample_ingested() -> tuple[str, str, int]:
     text = _SAMPLE_PATH.read_text(encoding="utf-8")
     chunks = chunking.chunk_text(text)
     vectors = embeddings.embed_texts(chunks)
-    vector_store.add_chunks(SAMPLE_DOCUMENT_ID, chunks, vectors)
+    vector_store.add_chunks(SAMPLE_DOCUMENT_ID, chunks, vectors, SAMPLE_FILENAME)
     logger.info("Ingested sample document (%d chunks)", len(chunks))
     return SAMPLE_DOCUMENT_ID, SAMPLE_FILENAME, len(chunks)

@@ -7,9 +7,10 @@ def test_sample_returns_stable_id(client, monkeypatch):
     """First ingestion chunks + embeds the asset and returns the stable ID."""
     recorded: dict = {}
 
-    def fake_add_chunks(document_id, chunks, vectors):
+    def fake_add_chunks(document_id, chunks, vectors, filename):
         recorded["document_id"] = document_id
         recorded["num_chunks"] = len(chunks)
+        recorded["filename"] = filename
 
     monkeypatch.setattr(vector_store, "document_chunk_count", lambda doc_id: 0)
     monkeypatch.setattr(
