@@ -31,9 +31,10 @@ Demo recording: drop a `demo.gif` into `docs/` and uncomment:
   recent turns are sent with each question so the model can resolve them
 - **Streaming answers** — sources arrive instantly, then the answer streams
   in token-by-token over Server-Sent Events
-- **Verification panel**: every answer shows numbered citation pills; click
-  one to see the exact passage, its match strength, and a **document spine**
-  marking where it sits in the file
+- **Verification panel**: every answer shows numbered citation pills — and
+  `[Source N]` mentions inside the answer are clickable too; click one to see
+  the exact passage, its match strength, and a **document spine** marking
+  where it sits in the file
 - **Pluggable LLM**: defaults to Groq (free tier); switch to Claude or GPT-4o
   with one config change
 - Clean **FastAPI** backend (routers / services / models) and a
