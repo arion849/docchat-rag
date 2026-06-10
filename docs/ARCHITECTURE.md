@@ -24,8 +24,8 @@ file ──▶ validate type/size ──▶ extract_text ──▶ chunk_text
      ──▶ embed_texts ──▶ vector_store.add_chunks ──▶ {document_id, num_chunks}
 ```
 
-- **Extraction** (`services/chunking.py`): `pypdf` for PDFs, direct decode for
-  TXT, then whitespace normalization.
+- **Extraction** (`services/chunking.py`): `pypdf` for PDFs, `python-docx`
+  for DOCX, direct decode for TXT, then whitespace normalization.
 - **Chunking**: fixed-size character windows (`CHUNK_SIZE`) with overlap
   (`CHUNK_OVERLAP`) so context isn't severed at boundaries.
 - **Embedding** (`services/embeddings.py`): `all-MiniLM-L6-v2` via chromadb's

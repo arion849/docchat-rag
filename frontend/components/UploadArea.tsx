@@ -62,7 +62,7 @@ export default function UploadArea({
             Drop your document here
           </h2>
           <p className="mb-6 text-sm leading-relaxed text-[#7d7869]">
-            A lease, a manual, an insurance policy — any PDF or TXT.
+            A lease, a manual, an insurance policy — any PDF, DOCX, or TXT.
             <br />
             Ask it anything; every answer shows its receipts.
           </p>
@@ -87,7 +87,7 @@ export default function UploadArea({
           <input
             ref={inputRef}
             type="file"
-            accept=".pdf,.txt"
+            accept=".pdf,.docx,.txt"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];

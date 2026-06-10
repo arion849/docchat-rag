@@ -18,18 +18,18 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
-SUPPORTED_TYPES = {"application/pdf", "text/plain"}
+SUPPORTED_TYPES = {"application/pdf", "text/plain", chunking.DOCX_CONTENT_TYPE}
 
 
 @router.post("/upload", response_model=UploadResponse)
 @limiter.limit(lambda: settings.rate_limit_upload)
 def upload_document(request: Request, file: UploadFile = File(...)) -> UploadResponse:
-    """Ingest a PDF or TXT file into the vector store."""
+    """Ingest a PDF, DOCX, or TXT file into the vector store."""
     if file.content_type not in SUPPORTED_TYPES:
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported file type: {file.content_type}. "
-            "Upload a PDF or TXT file.",
+            "Upload a PDF, DOCX, or TXT file.",
         )
 
     file_bytes = file.file.read()

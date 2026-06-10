@@ -1,8 +1,11 @@
 """Unit tests for text extraction and chunking (pure functions, offline)."""
 
+import io
+
+import docx
 import pytest
 
-from app.services.chunking import chunk_text, extract_text
+from app.services.chunking import DOCX_CONTENT_TYPE, chunk_text, extract_text
 
 
 # --- chunk_text ----------------------------------------------------------
@@ -64,6 +67,18 @@ def test_extract_txt_latin1_fallback():
 def test_extract_normalizes_whitespace():
     raw = b"first   line\t here\r\n\r\n\r\n\r\nsecond  paragraph  "
     assert extract_text(raw, "text/plain") == "first line here\n\nsecond paragraph"
+
+
+def test_extract_docx_paragraphs():
+    document = docx.Document()
+    document.add_paragraph("First paragraph.")
+    document.add_paragraph("")  # empty paragraphs are skipped
+    document.add_paragraph("Second paragraph.")
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    extracted = extract_text(buffer.getvalue(), DOCX_CONTENT_TYPE)
+    assert extracted == "First paragraph.\n\nSecond paragraph."
 
 
 def test_extract_rejects_unknown_content_type():

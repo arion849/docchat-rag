@@ -2,7 +2,7 @@
 
 > Upload a document, ask it questions in plain English, and get answers grounded in the source — with the exact passages used shown for verification.
 
-DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You upload a PDF or TXT file; it is chunked, embedded, and stored in a local vector database. When you ask a question, the most relevant chunks are retrieved and passed to an LLM with a grounded prompt. The answer is returned alongside the top source chunks so you can confirm it.
+DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You upload a PDF, DOCX, or TXT file; it is chunked, embedded, and stored in a local vector database. When you ask a question, the most relevant chunks are retrieved and passed to an LLM with a grounded prompt. The answer is returned alongside the top source chunks so you can confirm it.
 
 ## Live demo
 
@@ -22,7 +22,7 @@ Demo recording: drop a `demo.gif` into `docs/` and uncomment:
 
 ## Features
 
-- Upload **PDF or TXT** documents (drag & drop)
+- Upload **PDF, DOCX, or TXT** documents (drag & drop)
 - Automatic **chunking + local embedding** on upload — ONNX MiniLM via
   ChromaDB, no embedding API cost, no GPU stack
 - Natural-language questions answered with a **grounded prompt** — the model
@@ -67,7 +67,7 @@ flowchart TD
         OA[OpenAI<br/>GPT-4o]
     end
 
-    U -->|PDF/TXT| DR
+    U -->|PDF/DOCX/TXT| DR
     DR --> CH --> EM --> VS
 
     C -->|question| QR
