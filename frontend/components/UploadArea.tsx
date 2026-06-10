@@ -21,6 +21,7 @@ interface UploadAreaProps {
   pendingFile: { name: string; sizeLabel: string } | null;
   error: string;
   onFile: (file: File) => void;
+  onSample: () => void;
 }
 
 export default function UploadArea({
@@ -29,6 +30,7 @@ export default function UploadArea({
   pendingFile,
   error,
   onFile,
+  onSample,
 }: UploadAreaProps) {
   const [drag, setDrag] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -67,6 +69,16 @@ export default function UploadArea({
           <span className="inline-block rounded-full bg-ink px-6 py-3 text-sm font-semibold text-paper">
             Choose a file
           </span>
+          <button
+            onClick={(e) => {
+              // The surrounding card opens the file picker on click.
+              e.stopPropagation();
+              onSample();
+            }}
+            className="mt-4 block w-full text-[13px] font-semibold text-[#7d7869] underline underline-offset-4 hover:text-ink"
+          >
+            No document handy? Try a sample lease
+          </button>
           {error && (
             <p className="mt-5 text-[12.5px] leading-snug text-red-700">
               {error}

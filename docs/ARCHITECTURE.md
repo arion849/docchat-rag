@@ -87,13 +87,30 @@ never hardcoded.
 - Re-ranking retrieved chunks before generation
 - Auth + per-user collections for a multi-tenant version
 
-## 7. Deployment notes (optional)
+## 7. Deployment
 
-Runs entirely locally for the portfolio demo. If hosted later:
+Hosted as a public demo on **Railway** (backend) + **Vercel** (frontend),
+deployed straight from the GitHub repo.
 
-- **Backend → Railway**: deploy the `backend/` directory; set env vars in the
-  Railway dashboard; ensure the Chroma persist dir is on a mounted volume.
-- **Frontend → Vercel**: deploy the `frontend/` directory; set
-  `NEXT_PUBLIC_API_BASE_URL` to the Railway backend URL.
+- **Backend → Railway** (Hobby plan): Dockerfile build with root directory
+  `backend/`; `railway.json` pins the builder and the `/health` healthcheck.
+  The ~80MB ONNX embedding model is baked into the image at build time so a
+  fresh deploy never stalls on a first-request download. A volume mounted at
+  `/data` (`CHROMA_PERSIST_DIR=/data/chroma`) keeps ingested documents across
+  restarts. Uvicorn runs with `--proxy-headers` so the per-IP rate limiter
+  sees real client IPs behind Railway's proxy.
+- **Frontend → Vercel** (free): root directory `frontend/`;
+  `NEXT_PUBLIC_API_BASE_URL` points at the Railway domain, which lists the
+  Vercel URL in `CORS_ORIGINS`.
 
-No restructuring is needed to move from local to hosted.
+### Demo hardening
+
+- **Rate limiting** (`app/rate_limit.py`, slowapi): per-IP limits on `/query`
+  and `/documents/*` (defaults `10/minute` and `5/minute`) protect the shared
+  Groq key — its free tier is ~30 req/min org-wide. In-memory storage is
+  deliberate: single process, demo-grade; Groq's own quota is the hard
+  backstop. `/health` is unlimited so healthchecks never 429.
+- **Sample document** (`app/services/sample_doc.py`): a fictional lease ships
+  in the image and is ingested lazily on the first "Try a sample lease" click,
+  idempotently under the stable id `sample` — so the demo works in one click
+  even on a fresh volume.

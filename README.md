@@ -4,7 +4,16 @@
 
 DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You upload a PDF or TXT file; it is chunked, embedded, and stored in a local vector database. When you ask a question, the most relevant chunks are retrieved and passed to an LLM with a grounded prompt. The answer is returned alongside the top source chunks so you can confirm it.
 
-## Demo
+## Live demo
+
+- **App:** _coming soon — deploying to Vercel_
+- **API docs (OpenAPI):** _coming soon — deploying to Railway_
+
+No document handy? Click **"Try a sample lease"** on the landing card and ask
+things like *"Can I have a dog?"* or *"What happens if I break the lease early?"*
+
+> The demo runs on a small hosted instance with per-IP rate limits
+> (10 questions/min, 5 uploads/min) to keep the free LLM quota healthy.
 
 <!-- TODO: replace with a real recording -->
 ![DocChat demo](docs/demo.gif)
@@ -25,6 +34,8 @@ DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You up
   with one config change
 - Clean **FastAPI** backend (routers / services / models) and a
   **Next.js + Tailwind** frontend
+- **One-click sample document** — try the demo without uploading anything
+- **Per-IP rate limiting** so the public demo can run safely on a shared LLM key
 - **Pytest** suite (offline, mocked providers) and **GitHub Actions** CI
 - No hardcoded secrets — everything via environment variables
 
@@ -153,12 +164,42 @@ No code changes required — `app/llm/factory.py` resolves the right provider at
 
 All settings are environment variables, documented in `backend/.env.example`. Nothing is hardcoded; secrets are never committed (`.env` is gitignored).
 
+## Deployment
+
+The demo runs on **Railway** (backend, Dockerfile build) and **Vercel**
+(frontend). Both deploy directly from this repo.
+
+### Backend — Railway
+
+1. New Project → Deploy from GitHub repo → set **Root Directory** to `backend`
+   (`backend/railway.json` configures the Dockerfile build and `/health` check).
+2. Attach a **Volume** mounted at `/data` so uploads survive restarts.
+3. Set variables:
+
+   | Variable | Value |
+   |---|---|
+   | `GROQ_API_KEY` | your key |
+   | `CHROMA_PERSIST_DIR` | `/data/chroma` |
+   | `CORS_ORIGINS` | `["https://<your-frontend>.vercel.app","http://localhost:3000"]` |
+
+4. Settings → Networking → Generate Domain, then check `https://<domain>/health`.
+
+The Dockerfile bakes the ~80MB ONNX embedding model into the image at build
+time, so the service answers immediately after every deploy. Per-IP rate
+limits (`RATE_LIMIT_QUERY`, `RATE_LIMIT_UPLOAD`) protect the shared LLM key.
+
+### Frontend — Vercel
+
+1. Import the repo → set **Root Directory** to `frontend` (Next.js auto-detected).
+2. Set `NEXT_PUBLIC_API_BASE_URL` to the Railway domain.
+3. Deploy, then add the Vercel URL to `CORS_ORIGINS` on Railway.
+
 ## Status
 
 Feature-complete and verified end-to-end: ingestion, retrieval, grounded LLM
-answers with citations, and the full verification UI. Runs locally with a
-free Groq API key; deploy notes for Railway/Vercel live in
-`docs/ARCHITECTURE.md` if hosting is ever needed.
+answers with citations, and the full verification UI — plus demo hardening
+(rate limiting, built-in sample document) for public hosting on
+Railway + Vercel.
 
 ## License
 

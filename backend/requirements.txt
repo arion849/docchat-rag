@@ -20,6 +20,9 @@ chromadb==0.5.23
 # signature; newer posthog logs "Failed to send telemetry event" errors.
 posthog==5.4.0
 
+# --- Rate limiting (per-IP, protects the shared LLM key on the demo) ---
+slowapi==0.1.9
+
 # --- LLM providers (only the active one is required at runtime) ---
 groq==0.13.1
 anthropic==0.42.0

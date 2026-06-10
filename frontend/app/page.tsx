@@ -10,7 +10,12 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { askQuestion, uploadDocument, type QueryResponse } from "@/lib/api";
+import {
+  askQuestion,
+  loadSampleDocument,
+  uploadDocument,
+  type QueryResponse,
+} from "@/lib/api";
 import ChatInterface from "@/components/ChatInterface";
 import SourceList from "@/components/SourceList";
 import UploadArea from "@/components/UploadArea";
@@ -76,6 +81,32 @@ export default function Home() {
       setPhase("empty");
       setPendingFile(null);
       setUploadError(err instanceof Error ? err.message : "Upload failed.");
+    }
+  }
+
+  async function handleSample() {
+    if (phase === "ingesting") return;
+    setUploadError("");
+    setPendingFile({ name: "Sample lease agreement", sizeLabel: "built-in" });
+    setPhase("ingesting");
+    setStep(0);
+    timers.current.push(setTimeout(() => setStep(1), 900));
+    timers.current.push(setTimeout(() => setStep(2), 1900));
+    try {
+      const res = await loadSampleDocument();
+      setDoc({
+        documentId: res.document_id,
+        filename: res.filename,
+        numChunks: res.num_chunks,
+        sizeLabel: "built-in",
+      });
+      setPhase("ready");
+    } catch (err) {
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      setPhase("empty");
+      setPendingFile(null);
+      setUploadError(err instanceof Error ? err.message : "Sample failed to load.");
     }
   }
 
@@ -157,6 +188,7 @@ export default function Home() {
               pendingFile={pendingFile}
               error={uploadError}
               onFile={handleFile}
+              onSample={handleSample}
             />
           ) : (
             <ChatInterface

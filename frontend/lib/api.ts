@@ -48,6 +48,13 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
   return res.json();
 }
 
+/** Ingest the server's built-in sample document (idempotent). */
+export async function loadSampleDocument(): Promise<UploadResponse> {
+  const res = await fetch(`${BASE_URL}/documents/sample`, { method: "POST" });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
 /** Ask a question against an ingested document. */
 export async function askQuestion(
   question: string,

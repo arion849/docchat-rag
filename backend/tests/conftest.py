@@ -5,6 +5,12 @@ external services. Embedding/LLM calls should be monkeypatched in tests to
 keep the suite fast and offline.
 """
 
+import os
+
+# Must be set before app.config builds Settings: keeps the rate limiter
+# inert for the whole suite (test_rate_limit.py re-enables it explicitly).
+os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
+
 import pytest
 from fastapi.testclient import TestClient
 

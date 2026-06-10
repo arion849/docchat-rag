@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     max_upload_mb: int = 10
 
+    # --- Rate limiting (per client IP, slowapi format) -----------------------
+    rate_limit_enabled: bool = True
+    rate_limit_query: str = "10/minute"   # Groq free tier is ~30 req/min org-wide
+    rate_limit_upload: str = "5/minute"   # uploads are CPU-bound (embedding)
+
     @property
     def active_model(self) -> str:
         """Return the model name for the currently selected provider."""

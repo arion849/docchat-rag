@@ -7,8 +7,11 @@ Wires together configuration, CORS, and routers. Run locally with:
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 from app.config import settings
+from app.rate_limit import limiter
 from app.routers import documents, query
 
 
@@ -19,6 +22,10 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description="Upload a document and ask it questions (RAG).",
     )
+
+    # Per-IP rate limiting; /health stays undecorated so probes are unlimited.
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
     # CORS: allow the Next.js frontend during local dev.
     app.add_middleware(

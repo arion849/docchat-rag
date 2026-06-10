@@ -7,11 +7,12 @@ to the vector store -> return a document_id and chunk count.
 import logging
 from uuid import uuid4
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from app.config import settings
 from app.models.schemas import UploadResponse
-from app.services import chunking, embeddings, vector_store
+from app.rate_limit import limiter
+from app.services import chunking, embeddings, sample_doc, vector_store
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,8 @@ SUPPORTED_TYPES = {"application/pdf", "text/plain"}
 
 
 @router.post("/upload", response_model=UploadResponse)
-def upload_document(file: UploadFile = File(...)) -> UploadResponse:
+@limiter.limit(lambda: settings.rate_limit_upload)
+def upload_document(request: Request, file: UploadFile = File(...)) -> UploadResponse:
     """Ingest a PDF or TXT file into the vector store."""
     if file.content_type not in SUPPORTED_TYPES:
         raise HTTPException(
@@ -59,4 +61,16 @@ def upload_document(file: UploadFile = File(...)) -> UploadResponse:
         document_id=document_id,
         filename=file.filename or "upload",
         num_chunks=len(chunks),
+    )
+
+
+@router.post("/sample", response_model=UploadResponse)
+@limiter.limit(lambda: settings.rate_limit_upload)
+def load_sample_document(request: Request) -> UploadResponse:
+    """Ingest (idempotently) the built-in sample document."""
+    document_id, filename, num_chunks = sample_doc.ensure_sample_ingested()
+    return UploadResponse(
+        document_id=document_id,
+        filename=filename,
+        num_chunks=num_chunks,
     )

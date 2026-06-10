@@ -42,6 +42,13 @@ def add_chunks(
     )
 
 
+def document_chunk_count(document_id: str) -> int:
+    """Return how many chunks are stored for a document (0 if none)."""
+    collection = get_collection()
+    result = collection.get(where={"document_id": document_id}, include=[])
+    return len(result["ids"])
+
+
 def query_chunks(
     query_embedding: list[float],
     top_k: int = settings.top_k,
