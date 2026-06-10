@@ -15,10 +15,10 @@ things like *"Can I have a dog?"* or *"What happens if I break the lease early?"
 > The demo runs on a small hosted instance with per-IP rate limits
 > (10 questions/min, 5 uploads/min) to keep the free LLM quota healthy.
 
-<!-- TODO: replace with a real recording -->
+<!--
+Demo recording: drop a `demo.gif` into `docs/` and uncomment:
 ![DocChat demo](docs/demo.gif)
-
-*(Placeholder — drop a `demo.gif` into `docs/` once the app is running.)*
+-->
 
 ## Features
 

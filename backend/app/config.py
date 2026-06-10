@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     chroma_collection: str = "docchat"
 
     # --- Chunking ----------------------------------------------------------
-    chunk_size: int = 800        # characters per chunk (TODO: tune)
+    chunk_size: int = 800        # characters per chunk
     chunk_overlap: int = 120     # characters of overlap between chunks
     top_k: int = 3               # source chunks returned per query
 
