@@ -43,6 +43,27 @@ def test_prefers_sentence_boundary_over_hard_cut():
     assert chunks[0].endswith(".")
 
 
+def test_chunk_starts_are_sentence_aligned():
+    """Overlap starts must snap to a sentence start, not a raw char offset."""
+    sentences = ["First thing one.", "Second thing two.", "Third thing three."]
+    text = " ".join(sentences * 10)
+    chunks = chunk_text(text, chunk_size=120, overlap=40)
+
+    assert len(chunks) > 3
+    for chunk in chunks:
+        assert chunk.split()[0] in {"First", "Second", "Third"}
+
+
+def test_chunk_starts_fall_back_to_word_boundary():
+    """Without sentence ends in the overlap, starts still avoid mid-word cuts."""
+    text = "word " * 100
+    chunks = chunk_text(text, chunk_size=120, overlap=30)
+
+    assert len(chunks) > 2
+    for chunk in chunks:
+        assert chunk.startswith("word")
+
+
 def test_overlap_must_be_smaller_than_chunk_size():
     with pytest.raises(ValueError):
         chunk_text("some text", chunk_size=10, overlap=10)

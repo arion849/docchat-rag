@@ -27,7 +27,10 @@ file ──▶ validate type/size ──▶ extract_text ──▶ chunk_text
 - **Extraction** (`services/chunking.py`): `pypdf` for PDFs, `python-docx`
   for DOCX, direct decode for TXT, then whitespace normalization.
 - **Chunking**: fixed-size character windows (`CHUNK_SIZE`) with overlap
-  (`CHUNK_OVERLAP`) so context isn't severed at boundaries.
+  (`CHUNK_OVERLAP`) so context isn't severed at boundaries. Both ends are
+  boundary-aware: window ends prefer a paragraph break, then a sentence end;
+  overlap starts snap forward to the next sentence start. Since chunks are
+  shown verbatim in the verification panel, they have to read cleanly.
 - **Embedding** (`services/embeddings.py`): `all-MiniLM-L6-v2` via chromadb's
   bundled ONNX function (no torch dependency); the ~80MB model downloads on
   first use and is cached, the function instance is created once and reused.
@@ -95,7 +98,7 @@ never hardcoded.
 |---|---|---|
 | Local ONNX embeddings (MiniLM via chromadb) | Free, fast, CPU-only — no torch (~450MB lighter install) | Lower ceiling than hosted embedding models; fixed to one model |
 | ChromaDB persistent local | Zero infra, easy demo | Single-node; not for large-scale multi-tenant use |
-| Character chunking + overlap | Simple, predictable | Less semantically aware than recursive/token splitting |
+| Character chunking + overlap, sentence-aligned at both ends | Simple, predictable, passages display cleanly | Less semantically aware than recursive/token splitting |
 | Groq `llama-3.3-70b-versatile` default | Free tier, strong quality | Rate-limited on free tier |
 | Monorepo (backend + frontend) | Simplest to run/portfolio | Two deploy roots if hosted later |
 
