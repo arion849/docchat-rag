@@ -3,8 +3,15 @@
  * Base URL comes from NEXT_PUBLIC_API_BASE_URL (see .env.local.example).
  */
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+/** Ensure the base URL has a scheme (a bare host would be fetched as a relative path). */
+function normalizeBaseUrl(raw: string): string {
+  const url = raw.trim().replace(/\/+$/, "");
+  return /^https?:\/\//.test(url) ? url : `https://${url}`;
+}
+
+const BASE_URL = normalizeBaseUrl(
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000",
+);
 
 export interface SourceChunk {
   text: string;
