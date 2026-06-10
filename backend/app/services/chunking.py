@@ -1,24 +1,33 @@
 """Text extraction and chunking.
 
 Responsible for turning an uploaded file into clean, overlapping text chunks
-ready for embedding. PDF parsing uses pypdf; TXT is read directly.
+ready for embedding. PDF parsing uses pypdf, DOCX uses python-docx; TXT is
+read directly.
 """
 
 import io
 import re
 
+import docx
 from pypdf import PdfReader
 
 from app.config import settings
 
 _SENTENCE_END = re.compile(r"[.!?](?=\s)")
 
+DOCX_CONTENT_TYPE = (
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
+
 
 def extract_text(file_bytes: bytes, content_type: str) -> str:
-    """Extract raw text from a PDF or TXT byte stream."""
+    """Extract raw text from a PDF, DOCX, or TXT byte stream."""
     if content_type == "application/pdf":
         reader = PdfReader(io.BytesIO(file_bytes))
         raw = "\n\n".join((page.extract_text() or "") for page in reader.pages)
+    elif content_type == DOCX_CONTENT_TYPE:
+        document = docx.Document(io.BytesIO(file_bytes))
+        raw = "\n\n".join(p.text for p in document.paragraphs if p.text.strip())
     elif content_type == "text/plain":
         try:
             raw = file_bytes.decode("utf-8")

@@ -3,9 +3,52 @@
 /**
  * MessageBubble — one exchange: the question bubble plus the answer card
  * with its "Backed by" citation pills linking into the verification panel.
+ * "[Source N]" mentions inside the answer text become clickable inline pills
+ * that jump to the same passage.
  */
 
 import type { Exchange } from "@/app/page";
+
+const CITATION = /\[Source (\d+)\]/g;
+
+/** Answer text with "[Source N]" mentions replaced by clickable pills. */
+function AnswerText({
+  answer,
+  numSources,
+  onCite,
+  onHover,
+}: {
+  answer: string;
+  numSources: number;
+  onCite: (n: number) => void;
+  onHover: (n: number) => void;
+}) {
+  const nodes: React.ReactNode[] = [];
+  let last = 0;
+  for (const match of answer.matchAll(CITATION)) {
+    const n = parseInt(match[1], 10) - 1;
+    if (n < 0 || n >= numSources) continue; // leave stray refs as plain text
+    if (match.index > last) nodes.push(answer.slice(last, match.index));
+    nodes.push(
+      <button
+        key={`${match.index}-${n}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onCite(n);
+        }}
+        onMouseEnter={() => onHover(n)}
+        onMouseLeave={() => onHover(-1)}
+        title={`Show passage ${n + 1}`}
+        className="mx-px inline-flex h-[17px] w-[17px] -translate-y-px items-center justify-center rounded-full border-[1.5px] border-tick bg-[#faf7f1] align-middle text-[10px] font-bold leading-none text-ink transition-all hover:border-ink hover:bg-hl"
+      >
+        {n + 1}
+      </button>,
+    );
+    last = match.index + match[0].length;
+  }
+  nodes.push(answer.slice(last));
+  return <>{nodes}</>;
+}
 
 interface MessageBubbleProps {
   exchange: Exchange;
@@ -70,7 +113,12 @@ export default function MessageBubble({
         }`}
       >
         <p className="m-0 whitespace-pre-wrap text-[14.5px] leading-relaxed">
-          {response.answer}
+          <AnswerText
+            answer={response.answer}
+            numSources={response.sources.length}
+            onCite={onPickSource}
+            onHover={onHoverSource}
+          />
         </p>
         <div className="mt-3 flex items-center gap-2 lg:gap-[7px]">
           <span className="mr-0.5 text-[11.5px] text-mute">Backed by</span>

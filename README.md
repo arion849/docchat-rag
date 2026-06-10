@@ -2,7 +2,7 @@
 
 > Upload a document, ask it questions in plain English, and get answers grounded in the source — with the exact passages used shown for verification.
 
-DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You upload a PDF or TXT file; it is chunked, embedded, and stored in a local vector database. When you ask a question, the most relevant chunks are retrieved and passed to an LLM with a grounded prompt. The answer is returned alongside the top source chunks so you can confirm it.
+DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You upload a PDF, DOCX, or TXT file; it is chunked, embedded, and stored in a local vector database. When you ask a question, the most relevant chunks are retrieved and passed to an LLM with a grounded prompt. The answer is returned alongside the top source chunks so you can confirm it.
 
 ## Live demo
 
@@ -15,26 +15,33 @@ things like *"Can I have a dog?"* or *"What happens if I break the lease early?"
 > The demo runs on a small hosted instance with per-IP rate limits
 > (10 questions/min, 5 uploads/min) to keep the free LLM quota healthy.
 
-<!-- TODO: replace with a real recording -->
+<!--
+Demo recording: drop a `demo.gif` into `docs/` and uncomment:
 ![DocChat demo](docs/demo.gif)
-
-*(Placeholder — drop a `demo.gif` into `docs/` once the app is running.)*
+-->
 
 ## Features
 
-- Upload **PDF or TXT** documents (drag & drop)
+- Upload **PDF, DOCX, or TXT** documents (drag & drop)
 - Automatic **chunking + local embedding** on upload — ONNX MiniLM via
   ChromaDB, no embedding API cost, no GPU stack
 - Natural-language questions answered with a **grounded prompt** — the model
   is instructed to answer only from your document and cite its sources
-- **Verification panel**: every answer shows numbered citation pills; click
-  one to see the exact passage, its match strength, and a **document spine**
-  marking where it sits in the file
+- **Multi-turn conversation** — follow-ups like *"what about cats?"* work:
+  recent turns are sent with each question so the model can resolve them
+- **Streaming answers** — sources arrive instantly, then the answer streams
+  in token-by-token over Server-Sent Events
+- **Verification panel**: every answer shows numbered citation pills — and
+  `[Source N]` mentions inside the answer are clickable too; click one to see
+  the exact passage, its match strength, and a **document spine** marking
+  where it sits in the file
 - **Pluggable LLM**: defaults to Groq (free tier); switch to Claude or GPT-4o
   with one config change
 - Clean **FastAPI** backend (routers / services / models) and a
   **Next.js + Tailwind** frontend
 - **One-click sample document** — try the demo without uploading anything
+- **Document shelf** — previously ingested documents are listed on the
+  landing card; reopen one with a click or delete it
 - **Per-IP rate limiting** so the public demo can run safely on a shared LLM key
 - **Pytest** suite (offline, mocked providers) and **GitHub Actions** CI
 - No hardcoded secrets — everything via environment variables
@@ -67,7 +74,7 @@ flowchart TD
         OA[OpenAI<br/>GPT-4o]
     end
 
-    U -->|PDF/TXT| DR
+    U -->|PDF/DOCX/TXT| DR
     DR --> CH --> EM --> VS
 
     C -->|question| QR

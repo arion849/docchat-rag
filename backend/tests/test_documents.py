@@ -14,10 +14,11 @@ def test_upload_txt_returns_document_id(client, sample_txt_bytes, monkeypatch):
     """Uploading a TXT file should return a document_id and chunk count."""
     stored: dict = {}
 
-    def fake_add_chunks(document_id, chunks, vectors):
+    def fake_add_chunks(document_id, chunks, vectors, filename):
         stored["document_id"] = document_id
         stored["chunks"] = chunks
         stored["vectors"] = vectors
+        stored["filename"] = filename
 
     monkeypatch.setattr(
         embeddings, "embed_texts", lambda texts: [[0.1, 0.2, 0.3] for _ in texts]
@@ -32,6 +33,7 @@ def test_upload_txt_returns_document_id(client, sample_txt_bytes, monkeypatch):
     assert body["num_chunks"] >= 1
     assert body["document_id"] == stored["document_id"]
     assert body["filename"] == "sample.txt"
+    assert stored["filename"] == "sample.txt"
     assert len(stored["chunks"]) == body["num_chunks"]
     assert len(stored["vectors"]) == body["num_chunks"]
 
@@ -50,3 +52,48 @@ def test_upload_rejects_empty_file(client, monkeypatch):
     resp = client.post("/documents/upload", files=files)
     assert resp.status_code == 400
     assert "No extractable text" in resp.json()["detail"]
+
+
+def test_list_documents(client, monkeypatch):
+    """GET /documents should return the stored documents."""
+    monkeypatch.setattr(
+        vector_store,
+        "list_documents",
+        lambda: [
+            {"document_id": "abc", "filename": "lease.pdf", "num_chunks": 12},
+            {"document_id": "sample", "filename": "sample-lease.txt", "num_chunks": 8},
+        ],
+    )
+
+    resp = client.get("/documents")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    assert body[0] == {"document_id": "abc", "filename": "lease.pdf", "num_chunks": 12}
+
+
+def test_delete_document(client, monkeypatch):
+    """DELETE /documents/{id} should remove the document's chunks."""
+    deleted: list[str] = []
+
+    def fake_delete(document_id):
+        deleted.append(document_id)
+        return 12
+
+    monkeypatch.setattr(vector_store, "delete_document", fake_delete)
+
+    resp = client.delete("/documents/abc")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"document_id": "abc", "num_chunks_deleted": 12}
+    assert deleted == ["abc"]
+
+
+def test_delete_missing_document_returns_404(client, monkeypatch):
+    """Deleting an unknown document should 404."""
+    monkeypatch.setattr(vector_store, "delete_document", lambda document_id: 0)
+
+    resp = client.delete("/documents/nope")
+
+    assert resp.status_code == 404

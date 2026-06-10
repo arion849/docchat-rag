@@ -20,6 +20,11 @@ export interface SourceChunk {
   document_id: string;
 }
 
+export interface ChatTurn {
+  question: string;
+  answer: string;
+}
+
 export interface QueryResponse {
   answer: string;
   sources: SourceChunk[];
@@ -27,6 +32,12 @@ export interface QueryResponse {
 }
 
 export interface UploadResponse {
+  document_id: string;
+  filename: string;
+  num_chunks: number;
+}
+
+export interface DocumentInfo {
   document_id: string;
   filename: string;
   num_chunks: number;
@@ -43,7 +54,7 @@ async function errorMessage(res: Response): Promise<string> {
   }
 }
 
-/** Upload a PDF/TXT file for ingestion. */
+/** Upload a PDF/DOCX/TXT file for ingestion. */
 export async function uploadDocument(file: File): Promise<UploadResponse> {
   const form = new FormData();
   form.append("file", file);
@@ -62,16 +73,88 @@ export async function loadSampleDocument(): Promise<UploadResponse> {
   return res.json();
 }
 
-/** Ask a question against an ingested document. */
+/** List the ingested documents, newest first. */
+export async function listDocuments(): Promise<DocumentInfo[]> {
+  const res = await fetch(`${BASE_URL}/documents`);
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+/** Delete a document and all of its passages. */
+export async function deleteDocument(documentId: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/documents/${documentId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
+}
+
+/** Ask a question against an ingested document, with prior turns for follow-ups. */
 export async function askQuestion(
   question: string,
   documentId: string | null,
+  history: ChatTurn[] = [],
 ): Promise<QueryResponse> {
   const res = await fetch(`${BASE_URL}/query`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, document_id: documentId }),
+    body: JSON.stringify({ question, document_id: documentId, history }),
   });
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
+}
+
+export interface StreamHandlers {
+  /** Retrieved passages + model name; arrives once, before any answer text. */
+  onSources: (sources: SourceChunk[], model: string) => void;
+  /** A fragment of answer text, in order. */
+  onDelta: (text: string) => void;
+}
+
+function dispatchSseBlock(block: string, handlers: StreamHandlers): void {
+  let event = "";
+  let data = "";
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event: ")) event = line.slice(7);
+    else if (line.startsWith("data: ")) data = line.slice(6);
+  }
+  if (!event || !data) return;
+  const parsed = JSON.parse(data);
+  if (event === "sources") handlers.onSources(parsed.sources, parsed.model);
+  else if (event === "delta") handlers.onDelta(parsed.text);
+  else if (event === "error") throw new Error(parsed.detail);
+}
+
+/**
+ * Ask a question and stream the answer over SSE (POST /query/stream).
+ * Resolves when the stream ends; rejects on HTTP or in-stream errors.
+ */
+export async function askQuestionStream(
+  question: string,
+  documentId: string | null,
+  history: ChatTurn[],
+  handlers: StreamHandlers,
+): Promise<void> {
+  const res = await fetch(`${BASE_URL}/query/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, document_id: documentId, history }),
+  });
+  if (!res.ok || !res.body) throw new Error(await errorMessage(res));
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    // SSE events are blank-line separated; anything after the last
+    // separator is an incomplete event kept for the next read.
+    let sep;
+    while ((sep = buffer.indexOf("\n\n")) !== -1) {
+      const block = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      dispatchSseBlock(block, handlers);
+    }
+  }
 }

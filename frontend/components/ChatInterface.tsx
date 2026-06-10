@@ -20,6 +20,8 @@ interface ChatInterfaceProps {
   doc: DocMeta;
   exchanges: Exchange[];
   pending: string | null;
+  /** True while a question is in flight (searching or streaming the answer). */
+  busy: boolean;
   error: string;
   selEx: number;
   selSrc: number;
@@ -34,6 +36,7 @@ export default function ChatInterface({
   doc,
   exchanges,
   pending,
+  busy,
   error,
   selEx,
   selSrc,
@@ -52,7 +55,7 @@ export default function ChatInterface({
   }, [exchanges, pending]);
 
   function submit(question: string) {
-    if (!question.trim() || pending) return;
+    if (!question.trim() || busy) return;
     onAsk(question);
     setDraft("");
   }
@@ -134,7 +137,7 @@ export default function ChatInterface({
             />
             <button
               onClick={() => submit(draft)}
-              disabled={!draft.trim() || !!pending}
+              disabled={!draft.trim() || busy}
               className="flex h-[38px] items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-paper disabled:opacity-40"
             >
               Ask <SendIcon size={14} />

@@ -11,9 +11,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  askQuestion,
+  askQuestionStream,
+  deleteDocument,
+  listDocuments,
   loadSampleDocument,
   uploadDocument,
+  type DocumentInfo,
   type QueryResponse,
 } from "@/lib/api";
 import ChatInterface from "@/components/ChatInterface";
@@ -47,6 +50,8 @@ export default function Home() {
   const [doc, setDoc] = useState<DocMeta | null>(null);
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [pending, setPending] = useState<string | null>(null);
+  // true while answer text is still arriving over SSE
+  const [streaming, setStreaming] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [queryError, setQueryError] = useState("");
   // selection: which exchange / which of its sources the right panel shows
@@ -56,8 +61,37 @@ export default function Home() {
   // <lg the verification panel is a bottom sheet; this drives its visibility
   const [sheetOpen, setSheetOpen] = useState(false);
 
+  // documents already in the store, offered on the landing card
+  const [savedDocs, setSavedDocs] = useState<DocumentInfo[]>([]);
+
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  useEffect(() => {
+    if (phase !== "empty") return;
+    // Best-effort: the landing card just omits the list if this fails.
+    listDocuments().then(setSavedDocs).catch(() => setSavedDocs([]));
+  }, [phase]);
+
+  function openSaved(d: DocumentInfo) {
+    setDoc({
+      documentId: d.document_id,
+      filename: d.filename,
+      numChunks: d.num_chunks,
+      sizeLabel: "stored",
+    });
+    setPhase("ready");
+  }
+
+  async function handleDeleteSaved(documentId: string) {
+    setUploadError("");
+    try {
+      await deleteDocument(documentId);
+      setSavedDocs((prev) => prev.filter((d) => d.document_id !== documentId));
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Delete failed.");
+    }
+  }
 
   async function handleFile(file: File) {
     if (phase === "ingesting") return;
@@ -114,19 +148,48 @@ export default function Home() {
 
   async function handleAsk(q: string) {
     const question = q.trim();
-    if (!question || pending || !doc) return;
+    if (!question || pending || streaming || !doc) return;
     setQueryError("");
     setPending(question);
+    // Prior turns let the backend resolve follow-ups ("what about cats?").
+    const history = exchanges.map((e) => ({
+      question: e.question,
+      answer: e.response.answer,
+    }));
+    const index = exchanges.length;
     try {
-      const res = await askQuestion(question, doc.documentId);
-      setExchanges((prev) => [...prev, { question, response: res }]);
-      setSelEx(exchanges.length);
-      setSelSrc(0);
-      setHot(-1);
+      await askQuestionStream(question, doc.documentId, history, {
+        onSources: (sources, model) => {
+          // Sources arrive before any answer text: swap the "searching"
+          // bubble for a live exchange and stream the answer into it.
+          setPending(null);
+          setStreaming(true);
+          setExchanges((prev) => [
+            ...prev,
+            { question, response: { answer: "", sources, model } },
+          ]);
+          setSelEx(index);
+          setSelSrc(0);
+          setHot(-1);
+        },
+        onDelta: (text) => {
+          setExchanges((prev) =>
+            prev.map((e, i) =>
+              i === prev.length - 1
+                ? {
+                    ...e,
+                    response: { ...e.response, answer: e.response.answer + text },
+                  }
+                : e,
+            ),
+          );
+        },
+      });
     } catch (err) {
       setQueryError(err instanceof Error ? err.message : "Query failed.");
     } finally {
       setPending(null);
+      setStreaming(false);
     }
   }
 
@@ -139,6 +202,7 @@ export default function Home() {
     setDoc(null);
     setExchanges([]);
     setPending(null);
+    setStreaming(false);
     setUploadError("");
     setQueryError("");
     setSelEx(-1);
@@ -190,14 +254,18 @@ export default function Home() {
               step={step}
               pendingFile={pendingFile}
               error={uploadError}
+              saved={savedDocs}
               onFile={handleFile}
               onSample={handleSample}
+              onOpenSaved={openSaved}
+              onDeleteSaved={handleDeleteSaved}
             />
           ) : (
             <ChatInterface
               doc={doc!}
               exchanges={exchanges}
               pending={pending}
+              busy={!!pending || streaming}
               error={queryError}
               selEx={selEx}
               selSrc={selSrc}

@@ -10,6 +10,7 @@ pydantic-settings==2.7.1
 
 # --- Document parsing ---
 pypdf==5.1.0
+python-docx==1.2.0
 
 # --- Vector store + embeddings ---
 # Embeddings use ChromaDB's built-in ONNX function (all-MiniLM-L6-v2 on

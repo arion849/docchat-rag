@@ -24,35 +24,55 @@ file ──▶ validate type/size ──▶ extract_text ──▶ chunk_text
      ──▶ embed_texts ──▶ vector_store.add_chunks ──▶ {document_id, num_chunks}
 ```
 
-- **Extraction** (`services/chunking.py`): `pypdf` for PDFs, direct decode for
-  TXT, then whitespace normalization.
+- **Extraction** (`services/chunking.py`): `pypdf` for PDFs, `python-docx`
+  for DOCX, direct decode for TXT, then whitespace normalization.
 - **Chunking**: fixed-size character windows (`CHUNK_SIZE`) with overlap
   (`CHUNK_OVERLAP`) so context isn't severed at boundaries.
 - **Embedding** (`services/embeddings.py`): `all-MiniLM-L6-v2` via chromadb's
   bundled ONNX function (no torch dependency); the ~80MB model downloads on
   first use and is cached, the function instance is created once and reused.
 - **Persistence** (`services/vector_store.py`): each chunk stored in ChromaDB
-  with metadata `{document_id, chunk_index}`; ids are `f"{document_id}:{i}"`.
+  with metadata `{document_id, chunk_index, filename, ingested_at}`; ids are
+  `f"{document_id}:{i}"`.
 
-### Query (`POST /query`)
+### Document management (`GET /documents`, `DELETE /documents/{id}`)
+
+Listing aggregates chunk metadata into one entry per document (newest
+first) — fine at demo scale, where a handful of documents live in the
+store. Deletion removes all of a document's chunk ids. The frontend
+surfaces both as a "shelf" on the landing card, so a returning visitor can
+reopen or clean up earlier uploads.
+
+### Query (`POST /query`, `POST /query/stream`)
 
 ```
 question ──▶ embed ──▶ vector_store.query_chunks(top_k, document_id?)
          ──▶ build grounded prompt ──▶ LLM.complete ──▶ {answer, sources, model}
 ```
 
+- `/query` returns the whole answer in one JSON response; `/query/stream`
+  delivers the same pipeline over **Server-Sent Events** — a `sources` event
+  first (so the verification panel renders before generation starts), then
+  `delta` events with answer text, then `done`. Failures after streaming
+  has begun arrive as an `error` event, since the 200 status is already sent.
+
 - Retrieval can be scoped to one `document_id` (via a Chroma `where` filter) or
   search across everything ingested.
 - The prompt (`services/rag.py`) separates `CONTEXT` from the `QUESTION` and
   instructs the model to answer only from context and to say "I don't know"
   when the answer isn't present — reducing hallucination.
+- **Follow-up questions**: the request may carry recent `history` turns,
+  rendered as a bounded `CONVERSATION SO FAR` section (last 4 turns, long
+  answers truncated). Retrieval still embeds the raw question only — a
+  deliberate simplification; query condensation via the LLM would cost an
+  extra call per question.
 
 ## 3. The LLM abstraction
 
 `app/llm/` is the only place that knows about provider SDKs.
 
 ```
-base.py          # LLMProvider Protocol: .model + .complete(system, user)
+base.py          # LLMProvider Protocol: .model + .complete / .complete_stream
 groq_provider.py
 anthropic_provider.py
 openai_provider.py
@@ -82,8 +102,6 @@ never hardcoded.
 ## 6. Possible extensions
 
 - Token-aware / recursive chunking
-- Multi-document management UI and per-document deletion
-- Streaming answers (SSE) to the frontend
 - Re-ranking retrieved chunks before generation
 - Auth + per-user collections for a multi-tenant version
 

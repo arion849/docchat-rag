@@ -1,5 +1,7 @@
 """Anthropic (Claude) provider. Swap in via LLM_PROVIDER=anthropic."""
 
+from collections.abc import Iterator
+
 import anthropic
 
 from app.config import settings
@@ -21,3 +23,13 @@ class AnthropicProvider:
             messages=[{"role": "user", "content": user_prompt}],
         )
         return msg.content[0].text if msg.content else ""
+
+    def complete_stream(self, system_prompt: str, user_prompt: str) -> Iterator[str]:
+        """Call Claude and yield the response text as it is generated."""
+        with self._client.messages.stream(
+            model=self.model,
+            max_tokens=1024,
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_prompt}],
+        ) as stream:
+            yield from stream.text_stream
