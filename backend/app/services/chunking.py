@@ -14,6 +14,8 @@ from pypdf import PdfReader
 from app.config import settings
 
 _SENTENCE_END = re.compile(r"[.!?](?=\s)")
+# A new sentence or paragraph begins right after one of these.
+_SENTENCE_BOUNDARY = re.compile(r"[.!?]\s+|\n\n")
 
 DOCX_CONTENT_TYPE = (
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -48,6 +50,9 @@ def chunk_text(
     Overlap preserves context across chunk boundaries so retrieval doesn't
     cut sentences in half. Within each window the split prefers a paragraph
     break, then a sentence end, then a space — falling back to a hard cut.
+    Chunk starts are snapped forward to the next sentence (or word) boundary
+    inside the overlap region, so passages shown to the user don't begin
+    mid-sentence; the cost is slightly less overlap than configured.
     """
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
@@ -74,8 +79,27 @@ def chunk_text(
             chunks.append(chunk)
         if end >= length:
             break
-        start = max(end - overlap, start + 1)
+        start = max(_align_start(text, end - overlap, end), start + 1)
     return chunks
+
+
+def _align_start(text: str, start: int, limit: int) -> int:
+    """Advance a raw overlap offset to the next sentence (or word) start.
+
+    `end - overlap` is an arbitrary character position and usually lands
+    mid-sentence — even mid-word — which makes the displayed source passages
+    read as fragments. Searching forward within [start, limit) keeps as much
+    overlap as possible while starting the chunk where a reader expects. If
+    the region has no boundary at all, the raw offset stands.
+    """
+    window = text[start:limit]
+    sentence = _SENTENCE_BOUNDARY.search(window)
+    if sentence:
+        return start + sentence.end()
+    space = window.find(" ")
+    if space != -1:
+        return start + space + 1
+    return start
 
 
 def _best_cut(window: str) -> int | None:
