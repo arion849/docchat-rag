@@ -53,6 +53,8 @@ export default function Home() {
   const [selEx, setSelEx] = useState(-1);
   const [selSrc, setSelSrc] = useState(0);
   const [hot, setHot] = useState(-1);
+  // <lg the verification panel is a bottom sheet; this drives its visibility
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -142,6 +144,7 @@ export default function Home() {
     setSelEx(-1);
     setSelSrc(0);
     setHot(-1);
+    setSheetOpen(false);
   }
 
   const current = selEx >= 0 ? exchanges[selEx] : null;
@@ -151,20 +154,20 @@ export default function Home() {
     .flatMap((e) => e.response.sources.map((s) => s.chunk_index));
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden">
       {/* ── top bar ── */}
-      <header className="flex h-16 flex-shrink-0 items-center gap-2.5 border-b border-line bg-paper px-6">
+      <header className="flex h-16 flex-shrink-0 items-center gap-2.5 border-b border-line bg-paper px-4 sm:px-6">
         <DocGlyph size={24} />
         <span className="text-base font-bold tracking-tight">DocChat</span>
-        <span className="ml-1.5 text-[11px] tracking-wide text-faint">
+        <span className="ml-1.5 hidden text-[11px] tracking-wide text-faint sm:inline">
           answers you can check
         </span>
         {phase === "ready" && doc && (
           <div className="ml-auto flex items-center gap-2.5">
             <span className="inline-flex items-center gap-2 rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] font-medium text-[#5d594f]">
               <span className="h-[7px] w-[7px] rounded-full bg-leaf" />
-              <span className="max-w-[200px] truncate">{doc.filename}</span>
-              <span className="font-normal text-faint">
+              <span className="max-w-[110px] truncate sm:max-w-[200px]">{doc.filename}</span>
+              <span className="hidden font-normal text-faint sm:inline">
                 {doc.numChunks} passages
               </span>
             </span>
@@ -203,10 +206,12 @@ export default function Home() {
                 setSelEx(i);
                 setSelSrc(0);
                 setHot(-1);
+                setSheetOpen(true);
               }}
               onPickSource={(i, n) => {
                 setSelEx(i);
                 setSelSrc(n);
+                setSheetOpen(true);
               }}
               onHoverSource={setHot}
               onAsk={handleAsk}
@@ -214,12 +219,20 @@ export default function Home() {
           )}
         </div>
 
+        {sheetOpen && (
+          <div
+            className="dc-fade fixed inset-0 z-30 bg-ink/25 lg:hidden"
+            onClick={() => setSheetOpen(false)}
+          />
+        )}
         <SourceList
           current={current}
           numChunks={doc?.numChunks ?? 0}
           selSrc={selSrc}
           hot={hot}
           ghosts={ghosts}
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
           onPick={setSelSrc}
           onHover={setHot}
         />

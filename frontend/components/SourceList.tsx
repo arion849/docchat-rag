@@ -144,6 +144,8 @@ interface SourceListProps {
   selSrc: number;
   hot: number;
   ghosts: number[];
+  open: boolean;
+  onClose: () => void;
   onPick: (i: number) => void;
   onHover: (i: number) => void;
 }
@@ -154,25 +156,42 @@ export default function SourceList({
   selSrc,
   hot,
   ghosts,
+  open,
+  onClose,
   onPick,
   onHover,
 }: SourceListProps) {
+  // <lg: a slide-up bottom sheet driven by `open`. ≥lg: the lg:* variants win
+  // over the conditional translate, so the panel is always visible.
   return (
-    <aside className="flex w-full flex-shrink-0 flex-col border-t border-line bg-panel lg:w-[420px] lg:border-l lg:border-t-0 xl:w-[460px]">
-      <div className="flex h-16 flex-shrink-0 items-center gap-2 border-b border-line px-6">
+    <aside
+      className={`fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] w-full flex-col rounded-t-2xl border-t border-line bg-panel shadow-[0_-10px_30px_rgba(70,58,35,0.18)] transition-transform duration-300 ease-out ${
+        open ? "translate-y-0" : "translate-y-full"
+      } lg:static lg:z-auto lg:h-auto lg:w-[420px] lg:flex-shrink-0 lg:translate-y-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none lg:transition-none xl:w-[460px]`}
+    >
+      <div className="flex h-16 flex-shrink-0 items-center gap-2 border-b border-line px-4 lg:px-6">
         <span className="inline-block h-2 w-[18px] rounded-sm bg-hl" />
         <h3 className="text-[13px] font-bold tracking-wide">
           From your document
         </h3>
         {current && (
-          <span className="ml-auto max-w-[45%] truncate text-[11.5px] text-faint">
+          <span className="ml-auto max-w-[40%] truncate text-[11.5px] text-faint lg:max-w-[45%]">
             for &ldquo;{current.question}&rdquo;
           </span>
         )}
+        <button
+          onClick={onClose}
+          aria-label="Close sources"
+          className={`-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-mute lg:hidden ${
+            current ? "" : "ml-auto"
+          }`}
+        >
+          ✕
+        </button>
       </div>
 
       {current && current.response.sources.length > 0 ? (
-        <div className="flex flex-1 gap-[18px] overflow-y-auto py-8 pl-5 pr-6">
+        <div className="flex flex-1 gap-3.5 overflow-y-auto overscroll-contain pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-4 pr-4 pt-6 lg:gap-[18px] lg:py-8 lg:pl-5 lg:pr-6">
           <Spine
             sources={current.response.sources}
             ghosts={ghosts}

@@ -36,7 +36,7 @@ export default function UploadArea({
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
+    <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
       {phase === "empty" ? (
         <div
           onClick={() => inputRef.current?.click()}
@@ -51,7 +51,7 @@ export default function UploadArea({
             const f = e.dataTransfer.files?.[0];
             if (f) onFile(f);
           }}
-          className={`w-[460px] max-w-full cursor-pointer rounded-2xl border-2 border-dashed p-12 text-center transition-all ${
+          className={`w-[460px] max-w-full cursor-pointer rounded-2xl border-2 border-dashed p-7 text-center transition-all sm:p-12 ${
             drag ? "border-ink bg-[#fffdf7]" : "border-[#ddd5c4] bg-white"
           }`}
         >
@@ -97,7 +97,7 @@ export default function UploadArea({
           />
         </div>
       ) : (
-        <div className="w-[460px] max-w-full rounded-2xl border border-line bg-white px-9 py-8">
+        <div className="w-[460px] max-w-full rounded-2xl border border-line bg-white px-6 py-7 sm:px-9 sm:py-8">
           <div className="mb-5 flex items-center gap-3">
             <DocGlyph size={32} />
             <div className="min-w-0">

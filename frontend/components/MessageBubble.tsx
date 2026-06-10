@@ -39,7 +39,7 @@ function Pill({
       onClick={onClick}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      className={`h-[22px] w-[22px] rounded-full border-[1.5px] text-[11px] font-bold text-ink transition-all ${styles}`}
+      className={`h-7 w-7 rounded-full border-[1.5px] text-xs font-bold text-ink transition-all lg:h-[22px] lg:w-[22px] lg:text-[11px] ${styles}`}
     >
       {n + 1}
     </button>
@@ -58,11 +58,11 @@ export default function MessageBubble({
   const { question, response } = exchange;
   return (
     <>
-      <p className="dc-fade max-w-[75%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper">
+      <p className="dc-fade max-w-[85%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper sm:max-w-[75%]">
         {question}
       </p>
       <div
-        onClick={() => !selected && onSelect()}
+        onClick={onSelect}
         className={`dc-fade max-w-[88%] cursor-pointer self-start rounded-2xl rounded-tl-md border bg-white px-[18px] py-4 transition-all ${
           selected
             ? "border-[#c9c2af] shadow-[0_2px_10px_rgba(70,58,35,0.07)]"
@@ -72,7 +72,7 @@ export default function MessageBubble({
         <p className="m-0 whitespace-pre-wrap text-[14.5px] leading-relaxed">
           {response.answer}
         </p>
-        <div className="mt-3 flex items-center gap-[7px]">
+        <div className="mt-3 flex items-center gap-2 lg:gap-[7px]">
           <span className="mr-0.5 text-[11.5px] text-mute">Backed by</span>
           {response.sources.map((_, n) => (
             <Pill

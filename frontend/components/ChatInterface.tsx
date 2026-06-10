@@ -63,7 +63,7 @@ export default function ChatInterface({
 
   return (
     <>
-      <div ref={listRef} className="flex-1 overflow-y-auto px-7 pb-2 pt-5">
+      <div ref={listRef} className="flex-1 overflow-y-auto px-4 pb-2 pt-5 sm:px-7">
         <div className="mx-auto flex max-w-[660px] flex-col gap-3.5">
           {exchanges.length === 0 && !pending && (
             <div className="mb-2 mt-10 text-center">
@@ -91,7 +91,7 @@ export default function ChatInterface({
 
           {pending && (
             <>
-              <p className="dc-fade max-w-[75%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper">
+              <p className="dc-fade max-w-[85%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper sm:max-w-[75%]">
                 {pending}
               </p>
               <div className="dc-fade self-start px-0.5 py-1 text-[13px] text-mute">
@@ -107,7 +107,7 @@ export default function ChatInterface({
       </div>
 
       {/* composer */}
-      <footer className="flex-shrink-0 px-7 pb-5 pt-2.5">
+      <footer className="flex-shrink-0 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-7">
         <div className="mx-auto max-w-[660px]">
           {remaining.length > 0 && (
             <div className="mb-2.5 flex flex-wrap gap-2">
@@ -130,7 +130,7 @@ export default function ChatInterface({
                 if (e.key === "Enter") submit(draft);
               }}
               placeholder="Ask your document anything…"
-              className="flex-1 border-none bg-transparent text-sm text-ink outline-none placeholder:text-faint"
+              className="flex-1 border-none bg-transparent text-base text-ink outline-none placeholder:text-faint sm:text-sm"
             />
             <button
               onClick={() => submit(draft)}
