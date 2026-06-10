@@ -6,8 +6,8 @@ DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You up
 
 ## Live demo
 
-- **App:** _coming soon — deploying to Vercel_
-- **API docs (OpenAPI):** _coming soon — deploying to Railway_
+- **App:** [doc-chat-msyj.vercel.app](https://doc-chat-msyj.vercel.app)
+- **API docs (OpenAPI):** [docchat-production-d194.up.railway.app/docs](https://docchat-production-d194.up.railway.app/docs)
 
 No document handy? Click **"Try a sample lease"** on the landing card and ask
 things like *"Can I have a dog?"* or *"What happens if I break the lease early?"*
@@ -181,6 +181,7 @@ The demo runs on **Railway** (backend, Dockerfile build) and **Vercel**
    | `GROQ_API_KEY` | your key |
    | `CHROMA_PERSIST_DIR` | `/data/chroma` |
    | `CORS_ORIGINS` | `["https://<your-frontend>.vercel.app","http://localhost:3000"]` |
+   | `RAILWAY_RUN_UID` | `0` — the volume mount is root-owned; without this the non-root container user cannot write to `/data` ([Railway's documented workaround](https://docs.railway.com/reference/volumes)) |
 
 4. Settings → Networking → Generate Domain, then check `https://<domain>/health`.
 
