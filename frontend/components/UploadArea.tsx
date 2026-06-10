@@ -1,55 +1,121 @@
 "use client";
 
 /**
- * UploadArea — drag/drop or click to upload a PDF/TXT file.
- * Calls the backend, then reports the resulting document_id upward.
+ * UploadArea — the left column before a document is ready.
+ * Empty phase: drag/drop card. Ingesting phase: staged progress card.
  */
 
-import { useState } from "react";
-import { uploadDocument } from "@/lib/api";
+import { useRef, useState } from "react";
+import type { Phase } from "@/app/page";
+import { DocGlyph } from "@/components/icons";
+
+const INGEST_STEPS = [
+  "Reading your document…",
+  "Splitting it into passages…",
+  "Learning what's inside…",
+];
 
 interface UploadAreaProps {
-  onUploaded: (documentId: string) => void;
+  phase: Phase;
+  step: number;
+  pendingFile: { name: string; sizeLabel: string } | null;
+  error: string;
+  onFile: (file: File) => void;
 }
 
-export default function UploadArea({ onUploaded }: UploadAreaProps) {
-  const [status, setStatus] = useState<string>("");
-  const [error, setError] = useState<string>("");
-  const [uploading, setUploading] = useState(false);
-
-  async function handleFile(file: File) {
-    setUploading(true);
-    setError("");
-    setStatus(`Uploading ${file.name}...`);
-    try {
-      const res = await uploadDocument(file);
-      onUploaded(res.document_id);
-      setStatus(`Ingested ${res.filename} (${res.num_chunks} chunks). Ask away!`);
-    } catch (err) {
-      setStatus("");
-      setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-    }
-  }
+export default function UploadArea({
+  phase,
+  step,
+  pendingFile,
+  error,
+  onFile,
+}: UploadAreaProps) {
+  const [drag, setDrag] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <section className="rounded-lg border border-dashed border-gray-300 bg-white p-6 text-center">
-      <p className="text-sm text-gray-600">
-        Drop a PDF or TXT file here, or click to choose.
-      </p>
-      <input
-        type="file"
-        accept=".pdf,.txt"
-        disabled={uploading}
-        className="mt-3 text-sm disabled:opacity-40"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void handleFile(f);
-        }}
-      />
-      {status && <p className="mt-3 text-xs text-gray-500">{status}</p>}
-      {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
-    </section>
+    <div className="flex flex-1 items-center justify-center p-6">
+      {phase === "empty" ? (
+        <div
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) onFile(f);
+          }}
+          className={`w-[460px] max-w-full cursor-pointer rounded-2xl border-2 border-dashed p-12 text-center transition-all ${
+            drag ? "border-ink bg-[#fffdf7]" : "border-[#ddd5c4] bg-white"
+          }`}
+        >
+          <span className="inline-block">
+            <DocGlyph size={46} />
+          </span>
+          <h2 className="mb-2 mt-4 text-[22px] font-bold tracking-tight">
+            Drop your document here
+          </h2>
+          <p className="mb-6 text-sm leading-relaxed text-[#7d7869]">
+            A lease, a manual, an insurance policy — any PDF or TXT.
+            <br />
+            Ask it anything; every answer shows its receipts.
+          </p>
+          <span className="inline-block rounded-full bg-ink px-6 py-3 text-sm font-semibold text-paper">
+            Choose a file
+          </span>
+          {error && (
+            <p className="mt-5 text-[12.5px] leading-snug text-red-700">
+              {error}
+            </p>
+          )}
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".pdf,.txt"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onFile(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      ) : (
+        <div className="w-[460px] max-w-full rounded-2xl border border-line bg-white px-9 py-8">
+          <div className="mb-5 flex items-center gap-3">
+            <DocGlyph size={32} />
+            <div className="min-w-0">
+              <div className="truncate text-[14.5px] font-semibold">
+                {pendingFile?.name}
+              </div>
+              <div className="text-xs text-mute">{pendingFile?.sizeLabel}</div>
+            </div>
+          </div>
+          <div className="flex flex-col gap-3">
+            {INGEST_STEPS.map((label, i) => (
+              <div
+                key={i}
+                className={`flex items-center gap-3 text-[13.5px] transition-colors ${
+                  i <= step ? "text-ink" : "text-[#b9b3a4]"
+                }`}
+              >
+                <span
+                  className={`inline-flex h-[17px] w-[17px] flex-shrink-0 items-center justify-center rounded-full text-[10px] text-white transition-colors ${
+                    i < step ? "bg-leaf" : i === step ? "bg-hl" : "bg-sand"
+                  }`}
+                >
+                  {i < step ? "✓" : ""}
+                </span>
+                {label}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,31 +1,197 @@
 "use client";
 
 /**
- * DocChat home page.
+ * DocChat home — "Verify Side-by-side" layout.
  *
- * Composition (stub): the upload area sets the active document, then the
- * chat interface queries against it. Wire real state + API calls in
- * Claude Code; the component contracts are defined in ./components.
+ * Left: upload / chat column. Right: verification panel showing the exact
+ * passages the selected answer was built from, with a document spine marking
+ * where each one sits. State for phase, exchanges, and passage selection is
+ * lifted here so the chat and the panel stay in sync.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { askQuestion, uploadDocument, type QueryResponse } from "@/lib/api";
 import ChatInterface from "@/components/ChatInterface";
+import SourceList from "@/components/SourceList";
 import UploadArea from "@/components/UploadArea";
+import { DocGlyph } from "@/components/icons";
+
+export type Phase = "empty" | "ingesting" | "ready";
+
+export interface DocMeta {
+  documentId: string;
+  filename: string;
+  numChunks: number;
+  sizeLabel: string;
+}
+
+export interface Exchange {
+  question: string;
+  response: QueryResponse;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export default function Home() {
-  const [documentId, setDocumentId] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>("empty");
+  const [step, setStep] = useState(0);
+  const [pendingFile, setPendingFile] = useState<{ name: string; sizeLabel: string } | null>(null);
+  const [doc, setDoc] = useState<DocMeta | null>(null);
+  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const [pending, setPending] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState("");
+  const [queryError, setQueryError] = useState("");
+  // selection: which exchange / which of its sources the right panel shows
+  const [selEx, setSelEx] = useState(-1);
+  const [selSrc, setSelSrc] = useState(0);
+  const [hot, setHot] = useState(-1);
+
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  async function handleFile(file: File) {
+    if (phase === "ingesting") return;
+    setUploadError("");
+    setPendingFile({ name: file.name, sizeLabel: formatSize(file.size) });
+    setPhase("ingesting");
+    // The backend ingests in one request; advance the step labels while it runs.
+    setStep(0);
+    timers.current.push(setTimeout(() => setStep(1), 900));
+    timers.current.push(setTimeout(() => setStep(2), 1900));
+    try {
+      const res = await uploadDocument(file);
+      setDoc({
+        documentId: res.document_id,
+        filename: res.filename,
+        numChunks: res.num_chunks,
+        sizeLabel: formatSize(file.size),
+      });
+      setPhase("ready");
+    } catch (err) {
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      setPhase("empty");
+      setPendingFile(null);
+      setUploadError(err instanceof Error ? err.message : "Upload failed.");
+    }
+  }
+
+  async function handleAsk(q: string) {
+    const question = q.trim();
+    if (!question || pending || !doc) return;
+    setQueryError("");
+    setPending(question);
+    try {
+      const res = await askQuestion(question, doc.documentId);
+      setExchanges((prev) => [...prev, { question, response: res }]);
+      setSelEx(exchanges.length);
+      setSelSrc(0);
+      setHot(-1);
+    } catch (err) {
+      setQueryError(err instanceof Error ? err.message : "Query failed.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function reset() {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setPhase("empty");
+    setStep(0);
+    setPendingFile(null);
+    setDoc(null);
+    setExchanges([]);
+    setPending(null);
+    setUploadError("");
+    setQueryError("");
+    setSelEx(-1);
+    setSelSrc(0);
+    setHot(-1);
+  }
+
+  const current = selEx >= 0 ? exchanges[selEx] : null;
+  // Passages cited by *other* answers — faint ticks on the spine.
+  const ghosts = exchanges
+    .filter((_, i) => i !== selEx)
+    .flatMap((e) => e.response.sources.map((s) => s.chunk_index));
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-10">
-      <header>
-        <h1 className="text-2xl font-semibold">DocChat</h1>
-        <p className="text-sm text-gray-500">
-          Upload a PDF or TXT file and ask it questions.
-        </p>
+    <div className="flex h-full flex-col overflow-hidden">
+      {/* ── top bar ── */}
+      <header className="flex h-16 flex-shrink-0 items-center gap-2.5 border-b border-line bg-paper px-6">
+        <DocGlyph size={24} />
+        <span className="text-base font-bold tracking-tight">DocChat</span>
+        <span className="ml-1.5 text-[11px] tracking-wide text-faint">
+          answers you can check
+        </span>
+        {phase === "ready" && doc && (
+          <div className="ml-auto flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-2 rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] font-medium text-[#5d594f]">
+              <span className="h-[7px] w-[7px] rounded-full bg-leaf" />
+              <span className="max-w-[200px] truncate">{doc.filename}</span>
+              <span className="font-normal text-faint">
+                {doc.numChunks} passages
+              </span>
+            </span>
+            <button
+              onClick={reset}
+              className="rounded-full border border-line2 px-3.5 py-[7px] text-[12.5px] font-semibold text-[#5d594f]"
+            >
+              New document
+            </button>
+          </div>
+        )}
       </header>
 
-      <UploadArea onUploaded={setDocumentId} />
-      <ChatInterface documentId={documentId} />
-    </main>
+      {/* ── body: chat left, verification panel right ── */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {phase !== "ready" ? (
+            <UploadArea
+              phase={phase}
+              step={step}
+              pendingFile={pendingFile}
+              error={uploadError}
+              onFile={handleFile}
+            />
+          ) : (
+            <ChatInterface
+              doc={doc!}
+              exchanges={exchanges}
+              pending={pending}
+              error={queryError}
+              selEx={selEx}
+              selSrc={selSrc}
+              hot={hot}
+              onSelectExchange={(i) => {
+                setSelEx(i);
+                setSelSrc(0);
+                setHot(-1);
+              }}
+              onPickSource={(i, n) => {
+                setSelEx(i);
+                setSelSrc(n);
+              }}
+              onHoverSource={setHot}
+              onAsk={handleAsk}
+            />
+          )}
+        </div>
+
+        <SourceList
+          current={current}
+          numChunks={doc?.numChunks ?? 0}
+          selSrc={selSrc}
+          hot={hot}
+          ghosts={ghosts}
+          onPick={setSelSrc}
+          onHover={setHot}
+        />
+      </div>
+    </div>
   );
 }

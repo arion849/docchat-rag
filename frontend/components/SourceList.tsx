@@ -1,28 +1,224 @@
 "use client";
 
-/** Collapsible list of the source chunks used to ground an answer. */
+/**
+ * SourceList — the verification panel. Shows the exact passages the selected
+ * answer was built from, with a document spine marking where each passage
+ * sits in the document. Faint ticks mark passages cited by other answers.
+ */
 
-import { type SourceChunk } from "@/lib/api";
+import type { Exchange } from "@/app/page";
+import type { SourceChunk } from "@/lib/api";
 
-export default function SourceList({ sources }: { sources: SourceChunk[] }) {
-  if (!sources?.length) return null;
+// Thresholds tuned for MiniLM cosine similarity (real scores run lower
+// than the design mock's).
+function matchLabel(score: number): string {
+  if (score >= 0.5) return "Strong match";
+  if (score >= 0.3) return "Good match";
+  return "Related";
+}
 
+function pct(score: number): number {
+  return Math.round(Math.max(0, Math.min(1, score)) * 100);
+}
+
+function Spine({
+  sources,
+  ghosts,
+  numChunks,
+  activeIdx,
+  hotIdx,
+  onPick,
+  onHover,
+}: {
+  sources: SourceChunk[];
+  ghosts: number[];
+  numChunks: number;
+  activeIdx: number;
+  hotIdx: number;
+  onPick: (i: number) => void;
+  onHover: (i: number) => void;
+}) {
+  const total = Math.max(numChunks, 1);
   return (
-    <details className="mt-3">
-      <summary className="cursor-pointer text-xs font-medium text-gray-600">
-        Sources ({sources.length})
-      </summary>
-      <ul className="mt-2 flex flex-col gap-2">
-        {sources.map((s, i) => (
-          <li
+    <div className="relative w-[30px] flex-shrink-0">
+      <div className="absolute bottom-0 top-0 left-[13px] w-1 rounded-sm bg-[#eee8da]" />
+      {ghosts.map((chunkIndex, i) => (
+        <div
+          key={`g${i}`}
+          className="absolute left-[10px] h-[3px] w-[10px] rounded-sm bg-tick"
+          style={{ top: `calc(${(chunkIndex / total) * 100}% - 1px)` }}
+        />
+      ))}
+      {sources.map((s, i) => {
+        const active = i === activeIdx;
+        const hot = i === hotIdx;
+        return (
+          <button
             key={i}
-            className="rounded border border-gray-100 bg-gray-50 p-2 text-xs text-gray-700"
+            onClick={() => onPick(i)}
+            onMouseEnter={() => onHover(i)}
+            onMouseLeave={() => onHover(-1)}
+            title={`Passage ${s.chunk_index + 1} of ${total}`}
+            style={{ top: `calc(${(s.chunk_index / total) * 100}% - 10px)` }}
+            className={`absolute left-[5px] z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 text-[10px] font-bold text-ink transition-all ${
+              active
+                ? "border-ink bg-hl"
+                : hot
+                  ? "border-[#bdb5a0] bg-white"
+                  : "border-tick bg-white"
+            }`}
           >
-            <span className="text-gray-400">#{s.chunk_index} · {s.score.toFixed(3)}</span>
-            <p className="mt-1 whitespace-pre-wrap">{s.text}</p>
-          </li>
-        ))}
-      </ul>
-    </details>
+            {i + 1}
+          </button>
+        );
+      })}
+      <span className="absolute -top-[19px] left-0 text-[9.5px] tracking-wider text-faint">
+        start
+      </span>
+      <span className="absolute -bottom-[19px] left-0 text-[9.5px] tracking-wider text-faint">
+        end
+      </span>
+    </div>
+  );
+}
+
+function Passage({
+  s,
+  i,
+  numChunks,
+  active,
+  hot,
+  onClick,
+  onHover,
+}: {
+  s: SourceChunk;
+  i: number;
+  numChunks: number;
+  active: boolean;
+  hot: boolean;
+  onClick: () => void;
+  onHover: (i: number) => void;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => onHover(i)}
+      onMouseLeave={() => onHover(-1)}
+      className={`dc-fade cursor-pointer rounded-xl bg-white p-[13px] px-[15px] text-[13px] leading-relaxed transition-all ${
+        active
+          ? "border-[1.5px] border-ink text-[#33302a]"
+          : hot
+            ? "border border-[#cfc7b0] text-[#75705f] shadow-[0_2px_10px_rgba(70,58,35,0.08)]"
+            : "border border-line text-[#75705f]"
+      }`}
+    >
+      <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-faint">
+        <span
+          className={`inline-flex h-[17px] w-[17px] items-center justify-center rounded-full border-[1.5px] text-[9.5px] text-ink ${
+            active ? "border-ink bg-hl" : "border-tick bg-transparent"
+          }`}
+        >
+          {i + 1}
+        </span>
+        <span>
+          Passage {s.chunk_index + 1} of {Math.max(numChunks, 1)}
+        </span>
+        <span className="ml-auto inline-flex items-center gap-1.5">
+          {matchLabel(s.score)}
+          <span className="inline-block h-1 w-[34px] overflow-hidden rounded-sm bg-sand">
+            <span
+              className={`block h-full ${active ? "bg-ink" : "bg-[#c9c2af]"}`}
+              style={{ width: `${pct(s.score)}%` }}
+            />
+          </span>
+        </span>
+      </div>
+      <span className={active ? "" : "line-clamp-2"}>{s.text}</span>
+    </div>
+  );
+}
+
+interface SourceListProps {
+  current: Exchange | null;
+  numChunks: number;
+  selSrc: number;
+  hot: number;
+  ghosts: number[];
+  onPick: (i: number) => void;
+  onHover: (i: number) => void;
+}
+
+export default function SourceList({
+  current,
+  numChunks,
+  selSrc,
+  hot,
+  ghosts,
+  onPick,
+  onHover,
+}: SourceListProps) {
+  return (
+    <aside className="flex w-full flex-shrink-0 flex-col border-t border-line bg-panel lg:w-[420px] lg:border-l lg:border-t-0 xl:w-[460px]">
+      <div className="flex h-16 flex-shrink-0 items-center gap-2 border-b border-line px-6">
+        <span className="inline-block h-2 w-[18px] rounded-sm bg-hl" />
+        <h3 className="text-[13px] font-bold tracking-wide">
+          From your document
+        </h3>
+        {current && (
+          <span className="ml-auto max-w-[45%] truncate text-[11.5px] text-faint">
+            for &ldquo;{current.question}&rdquo;
+          </span>
+        )}
+      </div>
+
+      {current && current.response.sources.length > 0 ? (
+        <div className="flex flex-1 gap-[18px] overflow-y-auto py-8 pl-5 pr-6">
+          <Spine
+            sources={current.response.sources}
+            ghosts={ghosts}
+            numChunks={numChunks}
+            activeIdx={selSrc}
+            hotIdx={hot}
+            onPick={onPick}
+            onHover={onHover}
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-[11px]">
+            {current.response.sources.map((s, i) => (
+              <Passage
+                key={i}
+                s={s}
+                i={i}
+                numChunks={numChunks}
+                active={i === selSrc}
+                hot={i === hot}
+                onClick={() => onPick(i)}
+                onHover={onHover}
+              />
+            ))}
+            <p className="mx-0.5 mt-1 text-[11.5px] leading-relaxed text-faint">
+              These are the exact passages the answer was built from. The dots
+              on the line show where each one sits in your document.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-12 text-center text-[13px] text-[#b9b3a4]">
+          <div className="flex w-[210px] flex-col gap-[7px]">
+            {[0.9, 0.65, 0.4].map((opacity, i) => (
+              <div
+                key={i}
+                className="h-[38px] rounded-lg border border-dashed border-line2"
+                style={{ opacity }}
+              />
+            ))}
+          </div>
+          <p className="mt-2.5 leading-relaxed">
+            Every answer comes with receipts.
+            <br />
+            The passages it&apos;s built from will appear here.
+          </p>
+        </div>
+      )}
+    </aside>
   );
 }

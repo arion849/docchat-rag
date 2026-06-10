@@ -1,84 +1,147 @@
 "use client";
 
 /**
- * ChatInterface — question input + scrollable list of answers.
- * Each answer renders its source chunks via <SourceList />.
+ * ChatInterface — the left column once a document is ready:
+ * exchange list, suggested questions, and the composer.
  */
 
-import { useState } from "react";
-import { askQuestion, type QueryResponse } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import type { DocMeta, Exchange } from "@/app/page";
 import MessageBubble from "@/components/MessageBubble";
+import { Dots, SendIcon } from "@/components/icons";
+
+const SUGGESTED = [
+  "Summarize this document",
+  "What are the key points?",
+  "Any dates or deadlines I should know?",
+];
 
 interface ChatInterfaceProps {
-  documentId: string | null;
+  doc: DocMeta;
+  exchanges: Exchange[];
+  pending: string | null;
+  error: string;
+  selEx: number;
+  selSrc: number;
+  hot: number;
+  onSelectExchange: (i: number) => void;
+  onPickSource: (i: number, n: number) => void;
+  onHoverSource: (n: number) => void;
+  onAsk: (question: string) => void;
 }
 
-interface Exchange {
-  question: string;
-  response: QueryResponse;
-}
+export default function ChatInterface({
+  doc,
+  exchanges,
+  pending,
+  error,
+  selEx,
+  selSrc,
+  hot,
+  onSelectExchange,
+  onPickSource,
+  onHoverSource,
+  onAsk,
+}: ChatInterfaceProps) {
+  const [draft, setDraft] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
 
-export default function ChatInterface({ documentId }: ChatInterfaceProps) {
-  const [question, setQuestion] = useState("");
-  const [exchanges, setExchanges] = useState<Exchange[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>("");
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [exchanges, pending]);
 
-  async function handleAsk() {
-    const asked = question.trim();
-    if (!asked || loading) return;
-    setLoading(true);
-    setError("");
-    try {
-      const res = await askQuestion(asked, documentId);
-      setExchanges((prev) => [...prev, { question: asked, response: res }]);
-      setQuestion("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Query failed.");
-    } finally {
-      setLoading(false);
-    }
+  function submit(question: string) {
+    if (!question.trim() || pending) return;
+    onAsk(question);
+    setDraft("");
   }
 
-  const disabled = !documentId || question.trim().length === 0 || loading;
+  const remaining = SUGGESTED.filter(
+    (s) => !exchanges.some((e) => e.question === s) && pending !== s,
+  );
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-col gap-4">
-        {exchanges.map((exchange, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <p className="self-end rounded-lg bg-gray-900 px-3 py-2 text-sm text-white">
-              {exchange.question}
-            </p>
-            <MessageBubble response={exchange.response} />
-          </div>
-        ))}
-        {loading && (
-          <p className="text-xs text-gray-400">Thinking&hellip;</p>
-        )}
-        {error && <p className="text-xs text-red-600">{error}</p>}
+    <>
+      <div ref={listRef} className="flex-1 overflow-y-auto px-7 pb-2 pt-5">
+        <div className="mx-auto flex max-w-[660px] flex-col gap-3.5">
+          {exchanges.length === 0 && !pending && (
+            <div className="mb-2 mt-10 text-center">
+              <h2 className="mb-1.5 text-xl font-bold tracking-tight">
+                Read — {doc.numChunks} passages ready.
+              </h2>
+              <p className="text-[13.5px] text-mute">
+                Ask anything about your document, or start with one of these.
+              </p>
+            </div>
+          )}
+
+          {exchanges.map((exchange, i) => (
+            <MessageBubble
+              key={i}
+              exchange={exchange}
+              selected={selEx === i}
+              selSrc={selSrc}
+              hot={hot}
+              onSelect={() => onSelectExchange(i)}
+              onPickSource={(n) => onPickSource(i, n)}
+              onHoverSource={(n) => selEx === i && onHoverSource(n)}
+            />
+          ))}
+
+          {pending && (
+            <>
+              <p className="dc-fade max-w-[75%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper">
+                {pending}
+              </p>
+              <div className="dc-fade self-start px-0.5 py-1 text-[13px] text-mute">
+                Searching {doc.numChunks} passages <Dots />
+              </div>
+            </>
+          )}
+
+          {error && (
+            <p className="self-start text-[12.5px] text-red-700">{error}</p>
+          )}
+        </div>
       </div>
 
-      <div className="flex gap-2">
-        <input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !disabled) void handleAsk();
-          }}
-          placeholder={
-            documentId ? "Ask a question..." : "Upload a document first"
-          }
-          className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
-        />
-        <button
-          onClick={() => void handleAsk()}
-          disabled={disabled}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-        >
-          {loading ? "Asking..." : "Ask"}
-        </button>
-      </div>
-    </section>
+      {/* composer */}
+      <footer className="flex-shrink-0 px-7 pb-5 pt-2.5">
+        <div className="mx-auto max-w-[660px]">
+          {remaining.length > 0 && (
+            <div className="mb-2.5 flex flex-wrap gap-2">
+              {remaining.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => submit(s)}
+                  className="rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] text-[#5d594f]"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-2.5 rounded-full border border-line2 bg-white py-1.5 pl-5 pr-1.5 shadow-[0_2px_8px_rgba(70,58,35,0.06)]">
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") submit(draft);
+              }}
+              placeholder="Ask your document anything…"
+              className="flex-1 border-none bg-transparent text-sm text-ink outline-none placeholder:text-faint"
+            />
+            <button
+              onClick={() => submit(draft)}
+              disabled={!draft.trim() || !!pending}
+              className="flex h-[38px] items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-paper disabled:opacity-40"
+            >
+              Ask <SendIcon size={14} />
+            </button>
+          </div>
+        </div>
+      </footer>
+    </>
   );
 }
