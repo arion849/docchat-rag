@@ -4,6 +4,8 @@ Ties retrieval to generation: embed the question, fetch context, build a
 grounded prompt, call the configured LLM, and return answer + sources.
 """
 
+from collections.abc import Iterator
+
 from app.llm.factory import get_llm
 from app.models.schemas import ChatTurn, QueryRequest, QueryResponse, SourceChunk
 from app.services import embeddings, vector_store
@@ -54,14 +56,41 @@ def build_prompt(
     return "\n\n".join(parts)
 
 
-def answer_question(payload: QueryRequest) -> QueryResponse:
-    """End-to-end RAG for a single question."""
+def _retrieve(payload: QueryRequest) -> list[SourceChunk]:
+    """Embed the question and fetch the top-k matching chunks."""
     question_embedding = embeddings.embed_texts([payload.question])[0]
     hits = vector_store.query_chunks(
         question_embedding, document_id=payload.document_id
     )
-    sources = [SourceChunk(**hit) for hit in hits]
+    return [SourceChunk(**hit) for hit in hits]
+
+
+def answer_question(payload: QueryRequest) -> QueryResponse:
+    """End-to-end RAG for a single question."""
+    sources = _retrieve(payload)
     prompt = build_prompt(payload.question, sources, payload.history)
     llm = get_llm()
     answer = llm.complete(SYSTEM_PROMPT, prompt)
     return QueryResponse(answer=answer, sources=sources, model=llm.model)
+
+
+def stream_answer(payload: QueryRequest) -> Iterator[tuple[str, dict]]:
+    """End-to-end RAG, yielding (event, data) pairs for SSE delivery.
+
+    Event order: one "sources" (retrieved chunks + model, sent up front so
+    the UI can render the verification panel immediately), then "delta"
+    events carrying answer text, then a final "done".
+    """
+    sources = _retrieve(payload)
+    llm = get_llm()
+    yield (
+        "sources",
+        {
+            "sources": [source.model_dump() for source in sources],
+            "model": llm.model,
+        },
+    )
+    prompt = build_prompt(payload.question, sources, payload.history)
+    for text in llm.complete_stream(SYSTEM_PROMPT, prompt):
+        yield ("delta", {"text": text})
+    yield ("done", {})

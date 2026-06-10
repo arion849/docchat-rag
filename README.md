@@ -29,6 +29,8 @@ Demo recording: drop a `demo.gif` into `docs/` and uncomment:
   is instructed to answer only from your document and cite its sources
 - **Multi-turn conversation** — follow-ups like *"what about cats?"* work:
   recent turns are sent with each question so the model can resolve them
+- **Streaming answers** — sources arrive instantly, then the answer streams
+  in token-by-token over Server-Sent Events
 - **Verification panel**: every answer shows numbered citation pills; click
   one to see the exact passage, its match strength, and a **document spine**
   marking where it sits in the file

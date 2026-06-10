@@ -34,12 +34,18 @@ file ──▶ validate type/size ──▶ extract_text ──▶ chunk_text
 - **Persistence** (`services/vector_store.py`): each chunk stored in ChromaDB
   with metadata `{document_id, chunk_index}`; ids are `f"{document_id}:{i}"`.
 
-### Query (`POST /query`)
+### Query (`POST /query`, `POST /query/stream`)
 
 ```
 question ──▶ embed ──▶ vector_store.query_chunks(top_k, document_id?)
          ──▶ build grounded prompt ──▶ LLM.complete ──▶ {answer, sources, model}
 ```
+
+- `/query` returns the whole answer in one JSON response; `/query/stream`
+  delivers the same pipeline over **Server-Sent Events** — a `sources` event
+  first (so the verification panel renders before generation starts), then
+  `delta` events with answer text, then `done`. Failures after streaming
+  has begun arrive as an `error` event, since the 200 status is already sent.
 
 - Retrieval can be scoped to one `document_id` (via a Chroma `where` filter) or
   search across everything ingested.
@@ -57,7 +63,7 @@ question ──▶ embed ──▶ vector_store.query_chunks(top_k, document_id?
 `app/llm/` is the only place that knows about provider SDKs.
 
 ```
-base.py          # LLMProvider Protocol: .model + .complete(system, user)
+base.py          # LLMProvider Protocol: .model + .complete / .complete_stream
 groq_provider.py
 anthropic_provider.py
 openai_provider.py
@@ -88,7 +94,6 @@ never hardcoded.
 
 - Token-aware / recursive chunking
 - Multi-document management UI and per-document deletion
-- Streaming answers (SSE) to the frontend
 - Re-ranking retrieved chunks before generation
 - Auth + per-user collections for a multi-tenant version
 

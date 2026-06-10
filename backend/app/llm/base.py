@@ -5,6 +5,7 @@ provider-agnostic. To add a new backend, implement this Protocol and register
 it in factory.py.
 """
 
+from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
 
 
@@ -16,4 +17,8 @@ class LLMProvider(Protocol):
 
     def complete(self, system_prompt: str, user_prompt: str) -> str:
         """Return the model's text answer for the given prompts."""
+        ...
+
+    def complete_stream(self, system_prompt: str, user_prompt: str) -> Iterator[str]:
+        """Yield the model's text answer incrementally as it is generated."""
         ...
