@@ -13,13 +13,19 @@ DocChat is an AI-powered **Retrieval-Augmented Generation (RAG)** system. You up
 
 ## Features
 
-- Upload **PDF or TXT** documents
-- Automatic **chunking + local embedding** on upload (no embedding API cost)
-- Natural-language **query endpoint** with relevant-chunk retrieval
-- Answers returned with the **top 3 source chunks** for verification
-- **Pluggable LLM**: defaults to Groq (free tier); switch to Claude or GPT-4o with one config change
-- Clean **FastAPI** backend (routers / services / models) and a minimal **Next.js + Tailwind** frontend
-- **Pytest** suite and **GitHub Actions** CI
+- Upload **PDF or TXT** documents (drag & drop)
+- Automatic **chunking + local embedding** on upload — ONNX MiniLM via
+  ChromaDB, no embedding API cost, no GPU stack
+- Natural-language questions answered with a **grounded prompt** — the model
+  is instructed to answer only from your document and cite its sources
+- **Verification panel**: every answer shows numbered citation pills; click
+  one to see the exact passage, its match strength, and a **document spine**
+  marking where it sits in the file
+- **Pluggable LLM**: defaults to Groq (free tier); switch to Claude or GPT-4o
+  with one config change
+- Clean **FastAPI** backend (routers / services / models) and a
+  **Next.js + Tailwind** frontend
+- **Pytest** suite (offline, mocked providers) and **GitHub Actions** CI
 - No hardcoded secrets — everything via environment variables
 
 ## Architecture
@@ -149,7 +155,10 @@ All settings are environment variables, documented in `backend/.env.example`. No
 
 ## Status
 
-Scaffold complete — folder structure, documented stubs, config, docs, and CI are in place. Implementation of the ingestion/query logic is the next step (see the `TODO` markers throughout `backend/app/`).
+Feature-complete and verified end-to-end: ingestion, retrieval, grounded LLM
+answers with citations, and the full verification UI. Runs locally with a
+free Groq API key; deploy notes for Railway/Vercel live in
+`docs/ARCHITECTURE.md` if hosting is ever needed.
 
 ## License
 
