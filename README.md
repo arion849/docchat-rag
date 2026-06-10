@@ -27,6 +27,8 @@ Demo recording: drop a `demo.gif` into `docs/` and uncomment:
   ChromaDB, no embedding API cost, no GPU stack
 - Natural-language questions answered with a **grounded prompt** — the model
   is instructed to answer only from your document and cite its sources
+- **Multi-turn conversation** — follow-ups like *"what about cats?"* work:
+  recent turns are sent with each question so the model can resolve them
 - **Verification panel**: every answer shows numbered citation pills; click
   one to see the exact passage, its match strength, and a **document spine**
   marking where it sits in the file

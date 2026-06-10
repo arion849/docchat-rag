@@ -20,6 +20,11 @@ export interface SourceChunk {
   document_id: string;
 }
 
+export interface ChatTurn {
+  question: string;
+  answer: string;
+}
+
 export interface QueryResponse {
   answer: string;
   sources: SourceChunk[];
@@ -43,7 +48,7 @@ async function errorMessage(res: Response): Promise<string> {
   }
 }
 
-/** Upload a PDF/TXT file for ingestion. */
+/** Upload a PDF/DOCX/TXT file for ingestion. */
 export async function uploadDocument(file: File): Promise<UploadResponse> {
   const form = new FormData();
   form.append("file", file);
@@ -62,15 +67,16 @@ export async function loadSampleDocument(): Promise<UploadResponse> {
   return res.json();
 }
 
-/** Ask a question against an ingested document. */
+/** Ask a question against an ingested document, with prior turns for follow-ups. */
 export async function askQuestion(
   question: string,
   documentId: string | null,
+  history: ChatTurn[] = [],
 ): Promise<QueryResponse> {
   const res = await fetch(`${BASE_URL}/query`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, document_id: documentId }),
+    body: JSON.stringify({ question, document_id: documentId, history }),
   });
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();

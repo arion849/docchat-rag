@@ -117,8 +117,13 @@ export default function Home() {
     if (!question || pending || !doc) return;
     setQueryError("");
     setPending(question);
+    // Prior turns let the backend resolve follow-ups ("what about cats?").
+    const history = exchanges.map((e) => ({
+      question: e.question,
+      answer: e.response.answer,
+    }));
     try {
-      const res = await askQuestion(question, doc.documentId);
+      const res = await askQuestion(question, doc.documentId, history);
       setExchanges((prev) => [...prev, { question, response: res }]);
       setSelEx(exchanges.length);
       setSelSrc(0);

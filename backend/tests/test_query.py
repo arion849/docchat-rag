@@ -70,4 +70,60 @@ def test_build_prompt_numbers_sources():
     prompt = rag.build_prompt("What?", sources)
     assert "[Source 1]\nFirst passage." in prompt
     assert "[Source 2]\nSecond passage." in prompt
+    assert "CONVERSATION SO FAR:" not in prompt
     assert prompt.index("CONTEXT:") < prompt.index("QUESTION:")
+
+
+def test_build_prompt_includes_recent_history_only():
+    """History should appear before CONTEXT, capped at the most recent turns."""
+    from app.models.schemas import ChatTurn
+
+    history = [
+        ChatTurn(question=f"Q{i}", answer=f"A{i}")
+        for i in range(rag.MAX_HISTORY_TURNS + 2)
+    ]
+    prompt = rag.build_prompt("What about cats?", [], history=history)
+    assert "CONVERSATION SO FAR:" in prompt
+    assert "User: Q0" not in prompt  # oldest turns dropped
+    assert f"User: Q{len(history) - 1}" in prompt
+    assert prompt.index("CONVERSATION SO FAR:") < prompt.index("CONTEXT:")
+
+
+def test_build_prompt_truncates_long_history_answers():
+    """Verbose past answers should be clipped so the prompt stays bounded."""
+    from app.models.schemas import ChatTurn
+
+    history = [ChatTurn(question="Q", answer="x" * 5000)]
+    prompt = rag.build_prompt("Next?", [], history=history)
+    assert "x" * rag.MAX_HISTORY_ANSWER_CHARS + " […]" in prompt
+    assert "x" * (rag.MAX_HISTORY_ANSWER_CHARS + 1) not in prompt
+
+
+def test_query_accepts_history(client, monkeypatch):
+    """The endpoint should forward history into the prompt."""
+    captured: dict = {}
+
+    class CapturingLLM(FakeLLM):
+        def complete(self, system_prompt: str, user_prompt: str) -> str:
+            captured["prompt"] = user_prompt
+            return super().complete(system_prompt, user_prompt)
+
+    monkeypatch.setattr(
+        embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
+    )
+    monkeypatch.setattr(
+        vector_store, "query_chunks", lambda emb, top_k=3, document_id=None: []
+    )
+    monkeypatch.setattr(rag, "get_llm", lambda: CapturingLLM())
+
+    resp = client.post(
+        "/query",
+        json={
+            "question": "What about pets?",
+            "history": [{"question": "What is the rent?", "answer": "$1,200."}],
+        },
+    )
+
+    assert resp.status_code == 200
+    assert "User: What is the rent?" in captured["prompt"]
+    assert "Assistant: $1,200." in captured["prompt"]

@@ -46,6 +46,11 @@ question ──▶ embed ──▶ vector_store.query_chunks(top_k, document_id?
 - The prompt (`services/rag.py`) separates `CONTEXT` from the `QUESTION` and
   instructs the model to answer only from context and to say "I don't know"
   when the answer isn't present — reducing hallucination.
+- **Follow-up questions**: the request may carry recent `history` turns,
+  rendered as a bounded `CONVERSATION SO FAR` section (last 4 turns, long
+  answers truncated). Retrieval still embeds the raw question only — a
+  deliberate simplification; query condensation via the LLM would cost an
+  extra call per question.
 
 ## 3. The LLM abstraction
 

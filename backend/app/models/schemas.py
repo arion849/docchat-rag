@@ -15,6 +15,13 @@ class UploadResponse(BaseModel):
     num_chunks: int = Field(..., description="Chunks created and embedded.")
 
 
+class ChatTurn(BaseModel):
+    """One prior question/answer pair, used for follow-up questions."""
+
+    question: str
+    answer: str
+
+
 class QueryRequest(BaseModel):
     """Incoming question from the user."""
 
@@ -22,6 +29,11 @@ class QueryRequest(BaseModel):
     document_id: str | None = Field(
         default=None,
         description="Restrict retrieval to one document. None = search all.",
+    )
+    history: list[ChatTurn] = Field(
+        default_factory=list,
+        description="Prior turns, oldest first, so follow-ups have context. "
+        "Only the most recent turns are included in the prompt.",
     )
 
 
