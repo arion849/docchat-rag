@@ -47,6 +47,9 @@ class Settings(BaseSettings):
 
     # --- Server / CORS -----------------------------------------------------
     cors_origins: list[str] = ["http://localhost:3000"]
+    # Optional regex for origins that can't be enumerated, e.g. Vercel
+    # per-deployment preview URLs: ^https://myapp-[a-z0-9]+-team\.vercel\.app$
+    cors_origin_regex: str | None = None
     max_upload_mb: int = 10
 
     # --- Rate limiting (per client IP, slowapi format) -----------------------
