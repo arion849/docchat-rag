@@ -15,10 +15,11 @@ things like *"Can I have a dog?"* or *"What happens if I break the lease early?"
 > The demo runs on a small hosted instance with per-IP rate limits
 > (10 questions/min, 5 uploads/min) to keep the free LLM quota healthy.
 
-<!--
-Demo recording: drop a `demo.gif` into `docs/` and uncomment:
 ![DocChat demo](docs/demo.gif)
--->
+
+*Sample lease → streamed answer with a clickable inline citation → one-click
+summary read in document order. Still frame: [docs/screenshot.png](docs/screenshot.png)
+(recorded with [scripts/record-demo.mjs](scripts/record-demo.mjs)).*
 
 ## Features
 
