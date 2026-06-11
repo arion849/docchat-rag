@@ -6,10 +6,12 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { DocMeta, Exchange } from "@/app/page";
 import type { QueryMode } from "@/lib/api";
 import MessageBubble from "@/components/MessageBubble";
 import { Dots, SendIcon } from "@/components/icons";
+import { fadeUp, questionIn, spring } from "@/lib/motion";
 
 // "Summarize" sets the mode explicitly; the backend also auto-detects
 // summary-style wording for typed questions.
@@ -32,6 +34,8 @@ interface ChatInterfaceProps {
   allDocs: boolean;
   exchanges: Exchange[];
   pending: string | null;
+  /** True while answer text is still arriving over SSE. */
+  streaming: boolean;
   /** True while a question is in flight (searching or streaming the answer). */
   busy: boolean;
   error: string;
@@ -49,6 +53,7 @@ export default function ChatInterface({
   allDocs,
   exchanges,
   pending,
+  streaming,
   busy,
   error,
   selEx,
@@ -61,11 +66,31 @@ export default function ChatInterface({
 }: ChatInterfaceProps) {
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
 
+  // New turn (question sent / answer started): scroll to the bottom smoothly.
   useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [exchanges, pending]);
+    if (el) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exchanges.length, pending]);
+
+  // While streaming, keep the view pinned to the bottom — but only if the
+  // user is already there, so manual scrolling isn't hijacked. Instant, not
+  // smooth: per-delta smooth scrolls cancel each other and stutter.
+  const lastLen = exchanges[exchanges.length - 1]?.response.answer.length ?? 0;
+  useEffect(() => {
+    if (!streaming) return;
+    const el = listRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  }, [streaming, lastLen]);
 
   function submit(question: string, mode: QueryMode = "auto") {
     if (!question.trim() || busy) return;
@@ -100,6 +125,7 @@ export default function ChatInterface({
             <MessageBubble
               key={i}
               exchange={exchange}
+              streaming={streaming && i === exchanges.length - 1}
               selected={selEx === i}
               selSrc={selSrc}
               hot={hot}
@@ -111,12 +137,22 @@ export default function ChatInterface({
 
           {pending && (
             <>
-              <p className="dc-fade max-w-[85%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper sm:max-w-[75%]">
+              <motion.p
+                initial={questionIn.initial}
+                animate={questionIn.animate}
+                transition={spring.gentle}
+                className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper sm:max-w-[75%]"
+              >
                 {pending}
-              </p>
-              <div className="dc-fade self-start px-0.5 py-1 text-[13px] text-mute">
+              </motion.p>
+              <motion.div
+                initial={fadeUp.initial}
+                animate={fadeUp.animate}
+                transition={{ ...spring.gentle, delay: 0.15 }}
+                className="self-start px-0.5 py-1 text-[13px] text-mute"
+              >
                 Searching {doc.numChunks} passages <Dots />
-              </div>
+              </motion.div>
             </>
           )}
 
@@ -131,18 +167,27 @@ export default function ChatInterface({
         <div className="mx-auto max-w-[660px]">
           {remaining.length > 0 && (
             <div className="mb-2.5 flex flex-wrap gap-2">
-              {remaining.map((s) => (
-                <button
-                  key={s.label}
-                  onClick={() => submit(s.label, s.mode)}
-                  className="rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] text-[#5d594f]"
-                >
-                  {s.label}
-                </button>
-              ))}
+              <AnimatePresence mode="popLayout" initial={true}>
+                {remaining.map((s, i) => (
+                  <motion.button
+                    key={s.label}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.85 }}
+                    transition={{ ...spring.gentle, delay: i * 0.05 }}
+                    whileHover={{ y: -2, scale: 1.03 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => submit(s.label, s.mode)}
+                    className="rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] text-[#5d594f] transition-shadow hover:shadow-[0_3px_10px_rgba(70,58,35,0.08)]"
+                  >
+                    {s.label}
+                  </motion.button>
+                ))}
+              </AnimatePresence>
             </div>
           )}
-          <div className="flex items-center gap-2.5 rounded-full border border-line2 bg-white py-1.5 pl-5 pr-1.5 shadow-[0_2px_8px_rgba(70,58,35,0.06)]">
+          <div className="flex items-center gap-2.5 rounded-full border border-line2 bg-white py-1.5 pl-5 pr-1.5 shadow-[0_2px_8px_rgba(70,58,35,0.06)] transition-shadow focus-within:shadow-[0_4px_16px_rgba(70,58,35,0.12)]">
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -156,13 +201,15 @@ export default function ChatInterface({
               }
               className="flex-1 border-none bg-transparent text-base text-ink outline-none placeholder:text-faint sm:text-sm"
             />
-            <button
+            <motion.button
               onClick={() => submit(draft)}
               disabled={!draft.trim() || busy}
-              className="flex h-[38px] items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-paper disabled:opacity-40"
+              whileHover={!draft.trim() || busy ? undefined : { scale: 1.04 }}
+              whileTap={!draft.trim() || busy ? undefined : { scale: 0.94 }}
+              className="flex h-[38px] items-center gap-2 rounded-full bg-ink px-4 text-[13.5px] font-semibold text-paper transition-opacity disabled:opacity-40"
             >
               Ask <SendIcon size={14} />
-            </button>
+            </motion.button>
           </div>
         </div>
       </footer>

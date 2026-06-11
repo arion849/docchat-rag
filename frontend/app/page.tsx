@@ -10,6 +10,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { fade, spring } from "@/lib/motion";
 import {
   askQuestionStream,
   deleteDocument,
@@ -278,29 +280,47 @@ export default function Home() {
         <span className="ml-1.5 hidden text-[11px] tracking-wide text-faint sm:inline">
           answers you can check
         </span>
-        {phase === "ready" && doc && (
-          <div className="ml-auto flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-2 rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] font-medium text-[#5d594f]">
-              <span className="h-[7px] w-[7px] rounded-full bg-leaf" />
-              <span className="max-w-[110px] truncate sm:max-w-[200px]">{doc.filename}</span>
-              <span className="hidden font-normal text-faint sm:inline">
-                {doc.numChunks} passages
-                {doc.numDocs != null && ` · ${doc.numDocs} documents`}
-              </span>
-            </span>
-            <button
-              onClick={reset}
-              className="rounded-full border border-line2 px-3.5 py-[7px] text-[12.5px] font-semibold text-[#5d594f]"
+        <AnimatePresence>
+          {phase === "ready" && doc && (
+            <motion.div
+              initial={{ opacity: 0, x: 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 12, transition: fade }}
+              transition={spring.gentle}
+              className="ml-auto flex items-center gap-2.5"
             >
-              New document
-            </button>
-          </div>
-        )}
+              <span className="inline-flex items-center gap-2 rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] font-medium text-[#5d594f]">
+                <span className="h-[7px] w-[7px] rounded-full bg-leaf" />
+                <span className="max-w-[110px] truncate sm:max-w-[200px]">{doc.filename}</span>
+                <span className="hidden font-normal text-faint sm:inline">
+                  {doc.numChunks} passages
+                  {doc.numDocs != null && ` · ${doc.numDocs} documents`}
+                </span>
+              </span>
+              <motion.button
+                onClick={reset}
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.96 }}
+                className="rounded-full border border-line2 px-3.5 py-[7px] text-[12.5px] font-semibold text-[#5d594f] transition-colors hover:bg-white"
+              >
+                New document
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       {/* ── body: chat left, verification panel right ── */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={phase === "ready" ? "chat" : phase}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={fade}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+          >
           {phase !== "ready" ? (
             <UploadArea
               phase={phase}
@@ -320,6 +340,7 @@ export default function Home() {
               allDocs={allDocs}
               exchanges={exchanges}
               pending={pending}
+              streaming={streaming}
               busy={!!pending || streaming}
               error={queryError}
               selEx={selEx}
@@ -340,17 +361,25 @@ export default function Home() {
               onAsk={handleAsk}
             />
           )}
-        </div>
+          </motion.div>
+        </AnimatePresence>
 
-        {sheetOpen && (
-          <div
-            className="dc-fade fixed inset-0 z-30 bg-ink/25 lg:hidden"
-            onClick={() => setSheetOpen(false)}
-          />
-        )}
+        <AnimatePresence>
+          {sheetOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={fade}
+              className="fixed inset-0 z-30 bg-ink/25 lg:hidden"
+              onClick={() => setSheetOpen(false)}
+            />
+          )}
+        </AnimatePresence>
         <SourceList
           current={current}
           allDocs={allDocs}
+          selEx={selEx}
           numChunks={doc?.numChunks ?? 0}
           selSrc={selSrc}
           hot={hot}

@@ -8,8 +8,10 @@
  * sources it actually cited are shown (all of them if it cited none).
  */
 
+import { motion } from "motion/react";
 import type { Exchange } from "@/app/page";
 import { visibleSources } from "@/lib/api";
+import { answerIn, popIn, spring } from "@/lib/motion";
 
 const CITATION = /\[Source (\d+)\]/g;
 
@@ -41,7 +43,7 @@ function AnswerText({
         onMouseEnter={() => onHover(n)}
         onMouseLeave={() => onHover(-1)}
         title={`Show passage ${n + 1}`}
-        className="mx-px inline-flex h-[17px] w-[17px] -translate-y-px items-center justify-center rounded-full border-[1.5px] border-tick bg-[#faf7f1] align-middle text-[10px] font-bold leading-none text-ink transition-all hover:border-ink hover:bg-hl"
+        className="dc-pop mx-px inline-flex h-[17px] w-[17px] -translate-y-px items-center justify-center rounded-full border-[1.5px] border-tick bg-[#faf7f1] align-middle text-[10px] font-bold leading-none text-ink transition-all hover:scale-110 hover:border-ink hover:bg-hl"
       >
         {n + 1}
       </button>,
@@ -54,6 +56,8 @@ function AnswerText({
 
 interface MessageBubbleProps {
   exchange: Exchange;
+  /** True while this exchange's answer is still arriving over SSE. */
+  streaming: boolean;
   selected: boolean;
   selSrc: number;
   hot: number;
@@ -64,11 +68,14 @@ interface MessageBubbleProps {
 
 function Pill({
   n,
+  index,
   state,
   onClick,
   onHover,
 }: {
   n: number;
+  /** Position in the visible row — drives the staggered pop-in. */
+  index: number;
   state: "active" | "hot" | "idle";
   onClick: (e: React.MouseEvent) => void;
   onHover: (hovering: boolean) => void;
@@ -80,19 +87,25 @@ function Pill({
         ? "border-[#bdb5a0] bg-[#f3eee1]"
         : "border-tick bg-[#faf7f1]";
   return (
-    <button
+    <motion.button
+      initial={popIn.initial}
+      animate={popIn.animate}
+      transition={{ ...spring.pop, delay: index * 0.05 }}
+      whileHover={{ scale: 1.15 }}
+      whileTap={{ scale: 0.9 }}
       onClick={onClick}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      className={`h-7 w-7 rounded-full border-[1.5px] text-xs font-bold text-ink transition-all lg:h-[22px] lg:w-[22px] lg:text-[11px] ${styles}`}
+      className={`h-7 w-7 rounded-full border-[1.5px] text-xs font-bold text-ink transition-colors lg:h-[22px] lg:w-[22px] lg:text-[11px] ${styles}`}
     >
       {n + 1}
-    </button>
+    </motion.button>
   );
 }
 
 export default function MessageBubble({
   exchange,
+  streaming,
   selected,
   selSrc,
   hot,
@@ -104,12 +117,17 @@ export default function MessageBubble({
   const visible = visibleSources(response);
   return (
     <>
-      <p className="dc-fade max-w-[85%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper sm:max-w-[75%]">
+      {/* No entrance: the pending bubble in ChatInterface already animated
+          in with the same text — replaying it here would double-pop. */}
+      <p className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper sm:max-w-[75%]">
         {question}
       </p>
-      <div
+      <motion.div
+        initial={answerIn.initial}
+        animate={answerIn.animate}
+        transition={spring.gentle}
         onClick={onSelect}
-        className={`dc-fade max-w-[88%] cursor-pointer self-start rounded-2xl rounded-tl-md border bg-white px-[18px] py-4 transition-all ${
+        className={`max-w-[88%] cursor-pointer self-start rounded-2xl rounded-tl-md border bg-white px-[18px] py-4 transition-[border-color,box-shadow] ${
           selected
             ? "border-[#c9c2af] shadow-[0_2px_10px_rgba(70,58,35,0.07)]"
             : "border-line"
@@ -122,34 +140,40 @@ export default function MessageBubble({
             onCite={onPickSource}
             onHover={onHoverSource}
           />
+          {streaming && <span aria-hidden className="dc-caret" />}
         </p>
-        <div className="mt-3 flex items-center gap-2 lg:gap-[7px]">
-          <span className="mr-0.5 text-[11.5px] text-mute">
-            {response.mode === "summary" ? "Summary of" : "Backed by"}
-          </span>
-          {visible.map(({ n }) => (
-            <Pill
-              key={n}
-              n={n}
-              state={
-                selected && selSrc === n
-                  ? "active"
-                  : selected && hot === n
-                    ? "hot"
-                    : "idle"
-              }
-              onClick={(e) => {
-                e.stopPropagation();
-                onPickSource(n);
-              }}
-              onHover={(h) => onHoverSource(h ? n : -1)}
-            />
-          ))}
-          <span className="ml-auto text-[10.5px] uppercase tracking-wide text-[#c2bcab]">
-            {selected ? response.model : "click to review"}
-          </span>
+        <div className="mt-3 flex min-h-7 items-center gap-2 lg:min-h-[22px] lg:gap-[7px]">
+          {!streaming && (
+            <>
+              <span className="dc-fade mr-0.5 text-[11.5px] text-mute">
+                {response.mode === "summary" ? "Summary of" : "Backed by"}
+              </span>
+              {visible.map(({ n }, index) => (
+                <Pill
+                  key={n}
+                  n={n}
+                  index={index}
+                  state={
+                    selected && selSrc === n
+                      ? "active"
+                      : selected && hot === n
+                        ? "hot"
+                        : "idle"
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPickSource(n);
+                  }}
+                  onHover={(h) => onHoverSource(h ? n : -1)}
+                />
+              ))}
+              <span className="ml-auto text-[10.5px] uppercase tracking-wide text-[#c2bcab]">
+                {selected ? response.model : "click to review"}
+              </span>
+            </>
+          )}
         </div>
-      </div>
+      </motion.div>
     </>
   );
 }

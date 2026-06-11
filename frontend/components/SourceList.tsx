@@ -11,8 +11,10 @@
  * to a per-passage document label.
  */
 
+import { AnimatePresence, motion } from "motion/react";
 import type { Exchange } from "@/app/page";
 import { visibleSources, type SourceChunk } from "@/lib/api";
+import { spring } from "@/lib/motion";
 
 // Thresholds tuned for MiniLM cosine similarity (real scores run lower
 // than the design mock's).
@@ -44,6 +46,9 @@ function Highlighted({ text, spans }: { text: string; spans: number[][] }) {
   return <>{nodes}</>;
 }
 
+// Collapsed passage text height: 2 lines × 13px × 1.625 (leading-relaxed).
+const COLLAPSED_PX = 42;
+
 function Spine({
   items,
   ghosts,
@@ -68,31 +73,44 @@ function Spine({
       {ghosts.map((chunkIndex, i) => (
         <div
           key={`g${i}`}
-          className="absolute left-[10px] h-[3px] w-[10px] rounded-sm bg-tick"
+          className="dc-fade absolute left-[10px] h-[3px] w-[10px] rounded-sm bg-tick"
           style={{ top: `calc(${(chunkIndex / total) * 100}% - 1px)` }}
         />
       ))}
-      {items.map(({ source, n }) => {
+      {items.map(({ source, n }, index) => {
         const active = n === activeIdx;
         const hot = n === hotIdx;
         return (
-          <button
+          // Outer span: staggered pop-in on mount; position moves via CSS
+          // (motion interpolates calc() poorly). Inner button: instant
+          // active/hover scale, undelayed.
+          <motion.span
             key={n}
-            onClick={() => onPick(n)}
-            onMouseEnter={() => onHover(n)}
-            onMouseLeave={() => onHover(-1)}
-            title={`Passage ${source.chunk_index + 1} of ${total}`}
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ ...spring.pop, delay: index * 0.05 }}
             style={{ top: `calc(${(source.chunk_index / total) * 100}% - 10px)` }}
-            className={`absolute left-[5px] z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 text-[10px] font-bold text-ink transition-all ${
-              active
-                ? "border-ink bg-hl"
-                : hot
-                  ? "border-[#bdb5a0] bg-white"
-                  : "border-tick bg-white"
-            }`}
+            className="absolute left-[5px] z-10 block h-5 w-5 transition-[top] duration-300 ease-out"
           >
-            {n + 1}
-          </button>
+            <motion.button
+              animate={{ scale: active ? 1.25 : 1 }}
+              transition={spring.pop}
+              whileHover={{ scale: active ? 1.25 : 1.15 }}
+              onClick={() => onPick(n)}
+              onMouseEnter={() => onHover(n)}
+              onMouseLeave={() => onHover(-1)}
+              title={`Passage ${source.chunk_index + 1} of ${total}`}
+              className={`flex h-5 w-5 items-center justify-center rounded-full border-2 text-[10px] font-bold text-ink transition-colors ${
+                active
+                  ? "border-ink bg-hl"
+                  : hot
+                    ? "border-[#bdb5a0] bg-white"
+                    : "border-tick bg-white"
+              }`}
+            >
+              {n + 1}
+            </motion.button>
+          </motion.span>
         );
       })}
       <span className="absolute -top-[19px] left-0 text-[9.5px] tracking-wider text-faint">
@@ -110,6 +128,7 @@ function Passage({
   n,
   spans,
   allDocs,
+  index,
   numChunks,
   active,
   hot,
@@ -120,6 +139,8 @@ function Passage({
   n: number;
   spans: number[][];
   allDocs: boolean;
+  /** Position in the visible column — drives the staggered entrance. */
+  index: number;
   numChunks: number;
   active: boolean;
   hot: boolean;
@@ -127,11 +148,16 @@ function Passage({
   onHover: (n: number) => void;
 }) {
   return (
-    <div
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      transition={{ ...spring.gentle, delay: index * 0.06 }}
       onClick={onClick}
       onMouseEnter={() => onHover(n)}
       onMouseLeave={() => onHover(-1)}
-      className={`dc-fade cursor-pointer rounded-xl bg-white p-[13px] px-[15px] text-[13px] leading-relaxed transition-all ${
+      className={`cursor-pointer rounded-xl bg-white p-[13px] px-[15px] text-[13px] leading-relaxed transition-[border-color,box-shadow,color] ${
         active
           ? "border-[1.5px] border-ink text-[#33302a]"
           : hot
@@ -141,7 +167,7 @@ function Passage({
     >
       <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-faint">
         <span
-          className={`inline-flex h-[17px] w-[17px] items-center justify-center rounded-full border-[1.5px] text-[9.5px] text-ink ${
+          className={`inline-flex h-[17px] w-[17px] items-center justify-center rounded-full border-[1.5px] text-[9.5px] text-ink transition-colors ${
             active ? "border-ink bg-hl" : "border-tick bg-transparent"
           }`}
         >
@@ -166,9 +192,11 @@ function Passage({
           <span className="ml-auto inline-flex items-center gap-1.5">
             {matchLabel(s.score)}
             <span className="inline-block h-1 w-[34px] overflow-hidden rounded-sm bg-sand">
-              <span
+              <motion.span
+                initial={{ width: 0 }}
+                animate={{ width: `${pct(s.score)}%` }}
+                transition={{ duration: 0.5, ease: "easeOut", delay: index * 0.06 + 0.2 }}
                 className={`block h-full ${active ? "bg-ink" : "bg-[#c9c2af]"}`}
-                style={{ width: `${pct(s.score)}%` }}
               />
             </span>
           </span>
@@ -176,10 +204,22 @@ function Passage({
           <span className="ml-auto font-normal">In reading order</span>
         )}
       </div>
-      <span className={active ? "" : "line-clamp-2"}>
-        <Highlighted text={s.text} spans={spans} />
-      </span>
-    </div>
+      {/* Animated expand/collapse: height between 2 clamped lines and auto.
+          A gradient fade stands in for the ellipsis while collapsed. */}
+      <motion.div
+        initial={false}
+        animate={{ height: active ? "auto" : COLLAPSED_PX }}
+        transition={spring.gentle}
+        className="relative overflow-hidden"
+      >
+        <div>
+          <Highlighted text={s.text} spans={spans} />
+        </div>
+        {!active && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-white" />
+        )}
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -187,6 +227,9 @@ interface SourceListProps {
   current: Exchange | null;
   /** True when the answers search every document; hides the spine. */
   allDocs: boolean;
+  /** Index of the selected exchange — keys the passage column so the
+      stagger replays when the user switches answers. */
+  selEx: number;
   numChunks: number;
   selSrc: number;
   hot: number;
@@ -200,6 +243,7 @@ interface SourceListProps {
 export default function SourceList({
   current,
   allDocs,
+  selEx,
   numChunks,
   selSrc,
   hot,
@@ -212,9 +256,11 @@ export default function SourceList({
   const visible = current ? visibleSources(current.response) : [];
   // <lg: a slide-up bottom sheet driven by `open`. ≥lg: the lg:* variants win
   // over the conditional translate, so the panel is always visible.
+  // Kept as a CSS transform transition (not motion) — an inline motion
+  // transform would override the lg:static desktop layout.
   return (
     <aside
-      className={`fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] w-full flex-col rounded-t-2xl border-t border-line bg-panel shadow-[0_-10px_30px_rgba(70,58,35,0.18)] transition-transform duration-300 ease-out ${
+      className={`fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] w-full flex-col rounded-t-2xl border-t border-line bg-panel shadow-[0_-10px_30px_rgba(70,58,35,0.18)] transition-transform duration-[350ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
         open ? "translate-y-0" : "translate-y-full"
       } lg:static lg:z-auto lg:h-auto lg:w-[420px] lg:flex-shrink-0 lg:translate-y-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none lg:transition-none xl:w-[460px]`}
     >
@@ -231,7 +277,7 @@ export default function SourceList({
         <button
           onClick={onClose}
           aria-label="Close sources"
-          className={`-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-mute lg:hidden ${
+          className={`-mr-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-mute transition-colors hover:bg-sand lg:hidden ${
             current ? "" : "ml-auto"
           }`}
         >
@@ -252,21 +298,24 @@ export default function SourceList({
               onHover={onHover}
             />
           )}
-          <div className="flex min-w-0 flex-1 flex-col gap-[11px]">
-            {visible.map(({ source, n }) => (
-              <Passage
-                key={n}
-                s={source}
-                n={n}
-                spans={current.response.highlights[n] ?? []}
-                allDocs={allDocs}
-                numChunks={numChunks}
-                active={n === selSrc}
-                hot={n === hot}
-                onClick={() => onPick(n)}
-                onHover={onHover}
-              />
-            ))}
+          <div key={`ex-${selEx}`} className="flex min-w-0 flex-1 flex-col gap-[11px]">
+            <AnimatePresence mode="popLayout" initial={true}>
+              {visible.map(({ source, n }, index) => (
+                <Passage
+                  key={n}
+                  s={source}
+                  n={n}
+                  spans={current.response.highlights[n] ?? []}
+                  allDocs={allDocs}
+                  index={index}
+                  numChunks={numChunks}
+                  active={n === selSrc}
+                  hot={n === hot}
+                  onClick={() => onPick(n)}
+                  onHover={onHover}
+                />
+              ))}
+            </AnimatePresence>
             <p className="mx-0.5 mt-1 text-[11.5px] leading-relaxed text-faint">
               {current.response.mode === "summary"
                 ? "For summaries, these are the document's passages in reading order — not similarity matches."
@@ -284,8 +333,13 @@ export default function SourceList({
             {[0.9, 0.65, 0.4].map((opacity, i) => (
               <div
                 key={i}
-                className="h-[38px] rounded-lg border border-dashed border-line2"
-                style={{ opacity }}
+                className="dc-breathe h-[38px] rounded-lg border border-dashed border-line2"
+                style={
+                  {
+                    "--dc-breathe-base": opacity,
+                    animationDelay: `${i * 0.4}s`,
+                  } as React.CSSProperties
+                }
               />
             ))}
           </div>

@@ -57,3 +57,61 @@ body {
     opacity: 1;
   }
 }
+
+/* Blinking caret at the end of a streaming answer.
+   CSS (not motion) so the blink stays off React's per-delta render path. */
+.dc-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: #26231e;
+  animation: dc-blink-caret 0.9s steps(1) infinite;
+}
+
+@keyframes dc-blink-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Pop-in for inline citation pills as they appear in streaming text */
+.dc-pop {
+  animation: dc-pop 0.18s ease-out;
+}
+
+@keyframes dc-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Slow breathing for the empty verification panel's placeholder rows */
+.dc-breathe {
+  animation: dc-breathe 3s ease-in-out infinite;
+}
+
+@keyframes dc-breathe {
+  0%,
+  100% {
+    opacity: var(--dc-breathe-base, 0.9);
+  }
+  50% {
+    opacity: calc(var(--dc-breathe-base, 0.9) * 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-fade,
+  .dc-pop,
+  .dc-breathe,
+  .dc-caret {
+    animation: none;
+  }
+}
