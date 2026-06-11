@@ -17,9 +17,12 @@ things like *"Can I have a dog?"* or *"What happens if I break the lease early?"
 
 ![DocChat demo](docs/demo.gif)
 
-*Sample lease → streamed answer with a clickable inline citation → one-click
-summary read in document order. Still frame: [docs/screenshot.png](docs/screenshot.png)
-(recorded with [scripts/record-demo.mjs](scripts/record-demo.mjs)).*
+*Sample lease → streamed answer with a clickable inline citation and the
+supporting lines highlighted in the passage → one-click summary → a second
+document uploaded → one question asked across both documents, each cited
+passage labeled with its source file. Still frame:
+[docs/screenshot.png](docs/screenshot.png) (recorded with
+[scripts/record-demo.mjs](scripts/record-demo.mjs)).*
 
 ## Features
 
