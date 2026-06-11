@@ -4,20 +4,41 @@ import json
 
 from app.services import embeddings, rag, vector_store
 
+FAKE_HITS = [
+    {
+        "text": "DocChat is a RAG demo.",
+        "score": 0.92,
+        "chunk_index": 0,
+        "document_id": "doc1",
+        "page": None,
+    },
+    {
+        "text": "It uses ChromaDB for retrieval.",
+        "score": 0.85,
+        "chunk_index": 1,
+        "document_id": "doc1",
+        "page": 2,
+    },
+]
+
 
 class FakeLLM:
     """Stand-in provider so tests never call an external API."""
 
     model = "fake-model"
 
+    def __init__(self, reply: str = "A mocked grounded answer."):
+        self.reply = reply
+
     def complete(self, system_prompt: str, user_prompt: str) -> str:
         assert "CONTEXT:" in user_prompt
         assert "QUESTION:" in user_prompt
-        return "A mocked grounded answer."
+        return self.reply
 
     def complete_stream(self, system_prompt: str, user_prompt: str):
-        for piece in ["A mocked ", "grounded ", "answer."]:
-            yield piece
+        midpoint = len(self.reply) // 2
+        yield self.reply[:midpoint]
+        yield self.reply[midpoint:]
 
 
 def parse_sse(body: str) -> list[tuple[str, dict]]:
@@ -29,31 +50,22 @@ def parse_sse(body: str) -> list[tuple[str, dict]]:
     return events
 
 
-def test_query_returns_answer_and_sources(client, monkeypatch):
-    """A query should return an answer plus up to top_k source chunks."""
-    fake_hits = [
-        {
-            "text": "DocChat is a RAG demo.",
-            "score": 0.92,
-            "chunk_index": 0,
-            "document_id": "doc1",
-        },
-        {
-            "text": "It uses ChromaDB for retrieval.",
-            "score": 0.85,
-            "chunk_index": 1,
-            "document_id": "doc1",
-        },
-    ]
+def _patch_qa(monkeypatch, reply: str = "A mocked grounded answer.") -> None:
+    """Wire the QA retrieval path to fakes."""
     monkeypatch.setattr(
         embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
     )
     monkeypatch.setattr(
         vector_store,
         "query_chunks",
-        lambda emb, top_k=3, document_id=None: fake_hits,
+        lambda emb, top_k=3, document_id=None: FAKE_HITS,
     )
-    monkeypatch.setattr(rag, "get_llm", lambda: FakeLLM())
+    monkeypatch.setattr(rag, "get_llm", lambda: FakeLLM(reply))
+
+
+def test_query_returns_answer_and_sources(client, monkeypatch):
+    """A query should return an answer plus up to top_k source chunks."""
+    _patch_qa(monkeypatch)
 
     resp = client.post(
         "/query", json={"question": "What is DocChat?", "document_id": "doc1"}
@@ -63,30 +75,95 @@ def test_query_returns_answer_and_sources(client, monkeypatch):
     body = resp.json()
     assert body["answer"] == "A mocked grounded answer."
     assert body["model"] == "fake-model"
+    assert body["mode"] == "qa"
+    assert body["cited"] == []  # no inline markers in the mocked answer
     assert len(body["sources"]) <= 3
     assert body["sources"][0]["text"] == "DocChat is a RAG demo."
     assert body["sources"][0]["score"] == 0.92
 
 
+def test_query_reports_cited_sources(client, monkeypatch):
+    """[Source N] markers in the answer become 0-based cited indices."""
+    _patch_qa(monkeypatch, "It is built on ChromaDB [Source 2].")
+
+    resp = client.post(
+        "/query", json={"question": "What store does it use?", "document_id": "doc1"}
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["cited"] == [1]
+    assert body["sources"][1]["page"] == 2
+
+
+def test_summary_mode_reads_document_in_order(client, monkeypatch):
+    """Summary questions skip similarity search and read chunks in order."""
+    ordered = [
+        {
+            "text": f"Section {i}.",
+            "score": None,
+            "chunk_index": i,
+            "document_id": "doc1",
+            "page": None,
+        }
+        for i in range(3)
+    ]
+    requested: dict = {}
+
+    def fake_get_document_chunks(document_id, max_chars):
+        requested["document_id"] = document_id
+        return ordered
+
+    def fail_embed(texts):
+        raise AssertionError("summary mode must not embed the question")
+
+    monkeypatch.setattr(embeddings, "embed_texts", fail_embed)
+    monkeypatch.setattr(vector_store, "get_document_chunks", fake_get_document_chunks)
+    monkeypatch.setattr(rag, "get_llm", lambda: FakeLLM("A summary."))
+
+    resp = client.post(
+        "/query",
+        json={"question": "Summarize this document", "document_id": "doc1"},
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["mode"] == "summary"
+    assert requested["document_id"] == "doc1"
+    assert [s["score"] for s in body["sources"]] == [None, None, None]
+
+
+def test_explicit_summary_mode(client, monkeypatch):
+    """mode=summary forces ordered reading even for non-summary wording."""
+    monkeypatch.setattr(
+        vector_store, "get_document_chunks", lambda document_id, max_chars: []
+    )
+    monkeypatch.setattr(rag, "get_llm", lambda: FakeLLM("I don't know."))
+
+    resp = client.post(
+        "/query",
+        json={"question": "Give me the gist", "document_id": "doc1", "mode": "summary"},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "summary"
+
+
+def test_summary_without_document_falls_back_to_qa(client, monkeypatch):
+    """Without a document_id there is no reading order; use retrieval."""
+    _patch_qa(monkeypatch)
+
+    resp = client.post(
+        "/query", json={"question": "Summarize everything", "mode": "summary"}
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "qa"
+
+
 def test_query_stream_emits_sources_deltas_done(client, monkeypatch):
     """The SSE endpoint should send sources first, then deltas, then done."""
-    fake_hits = [
-        {
-            "text": "DocChat is a RAG demo.",
-            "score": 0.92,
-            "chunk_index": 0,
-            "document_id": "doc1",
-        },
-    ]
-    monkeypatch.setattr(
-        embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
-    )
-    monkeypatch.setattr(
-        vector_store,
-        "query_chunks",
-        lambda emb, top_k=3, document_id=None: fake_hits,
-    )
-    monkeypatch.setattr(rag, "get_llm", lambda: FakeLLM())
+    _patch_qa(monkeypatch, "Built on ChromaDB [Source 2].")
 
     resp = client.post("/query/stream", json={"question": "What is DocChat?"})
 
@@ -96,10 +173,11 @@ def test_query_stream_emits_sources_deltas_done(client, monkeypatch):
 
     assert events[0][0] == "sources"
     assert events[0][1]["model"] == "fake-model"
+    assert events[0][1]["mode"] == "qa"
     assert events[0][1]["sources"][0]["text"] == "DocChat is a RAG demo."
     deltas = [data["text"] for event, data in events if event == "delta"]
-    assert "".join(deltas) == "A mocked grounded answer."
-    assert events[-1][0] == "done"
+    assert "".join(deltas) == "Built on ChromaDB [Source 2]."
+    assert events[-1] == ("done", {"cited": [1]})
 
 
 def test_query_stream_reports_llm_failure_as_error_event(client, monkeypatch):
@@ -200,3 +278,16 @@ def test_query_accepts_history(client, monkeypatch):
     assert resp.status_code == 200
     assert "User: What is the rent?" in captured["prompt"]
     assert "Assistant: $1,200." in captured["prompt"]
+
+
+def test_extract_citations_orders_by_first_appearance():
+    answer = "Rent is $1000 [Source 3]. Late fees apply [Sources 1 and 3]."
+    assert rag.extract_citations(answer, 3) == [2, 0]
+
+
+def test_extract_citations_drops_invalid_numbers():
+    assert rag.extract_citations("A claim [Source 7].", 2) == []
+
+
+def test_extract_citations_without_markers():
+    assert rag.extract_citations("Plain answer.", 3) == []

@@ -36,6 +36,9 @@ def test_upload_txt_returns_document_id(client, sample_txt_bytes, monkeypatch):
     assert stored["filename"] == "sample.txt"
     assert len(stored["chunks"]) == body["num_chunks"]
     assert len(stored["vectors"]) == body["num_chunks"]
+    # TXT chunks carry their offset but no page number.
+    assert stored["chunks"][0].start == 0
+    assert stored["chunks"][0].page is None
 
 
 def test_upload_rejects_unsupported_type(client):

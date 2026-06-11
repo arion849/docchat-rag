@@ -10,6 +10,7 @@ from functools import lru_cache
 import chromadb
 
 from app.config import settings
+from app.services.chunking import Chunk
 
 
 @lru_cache
@@ -27,26 +28,30 @@ def get_collection() -> chromadb.Collection:
 
 def add_chunks(
     document_id: str,
-    chunks: list[str],
+    chunks: list[Chunk],
     embeddings: list[list[float]],
     filename: str,
 ) -> None:
-    """Persist chunks + embeddings + metadata for one document."""
+    """Persist chunks + embeddings + position/source metadata for one document."""
     collection = get_collection()
     ingested_at = time.time()
+    metadatas: list[dict] = []
+    for i, chunk in enumerate(chunks):
+        metadata: dict = {
+            "document_id": document_id,
+            "chunk_index": i,
+            "filename": filename,
+            "ingested_at": ingested_at,
+            "start_char": chunk.start,
+        }
+        if chunk.page is not None:  # Chroma metadata can't hold None
+            metadata["page"] = chunk.page
+        metadatas.append(metadata)
     collection.add(
         ids=[f"{document_id}:{i}" for i in range(len(chunks))],
-        documents=chunks,
+        documents=[chunk.text for chunk in chunks],
         embeddings=embeddings,
-        metadatas=[
-            {
-                "document_id": document_id,
-                "chunk_index": i,
-                "filename": filename,
-                "ingested_at": ingested_at,
-            }
-            for i in range(len(chunks))
-        ],
+        metadatas=metadatas,
     )
 
 
@@ -55,6 +60,13 @@ def document_chunk_count(document_id: str) -> int:
     collection = get_collection()
     result = collection.get(where={"document_id": document_id}, include=[])
     return len(result["ids"])
+
+
+def first_chunk_metadata(document_id: str) -> dict | None:
+    """Return the metadata of a document's first chunk (None if absent)."""
+    collection = get_collection()
+    result = collection.get(ids=[f"{document_id}:0"], include=["metadatas"])
+    return result["metadatas"][0] if result["ids"] else None
 
 
 def list_documents() -> list[dict]:
@@ -113,6 +125,8 @@ def query_chunks(
             "score": round(1.0 - distance, 4),
             "chunk_index": metadata["chunk_index"],
             "document_id": metadata["document_id"],
+            # .get(): chunks ingested before position metadata have no page.
+            "page": metadata.get("page"),
         }
         for text, metadata, distance in zip(
             result["documents"][0],
@@ -120,3 +134,32 @@ def query_chunks(
             result["distances"][0],
         )
     ]
+
+
+def get_document_chunks(document_id: str, max_chars: int) -> list[dict]:
+    """Return a document's chunks in reading order, up to a character budget."""
+    collection = get_collection()
+    result = collection.get(
+        where={"document_id": document_id},
+        include=["documents", "metadatas"],
+    )
+    ordered = sorted(
+        zip(result["documents"], result["metadatas"]),
+        key=lambda pair: pair[1]["chunk_index"],
+    )
+    chunks: list[dict] = []
+    used = 0
+    for text, metadata in ordered:
+        if chunks and used + len(text) > max_chars:
+            break
+        used += len(text)
+        chunks.append(
+            {
+                "text": text,
+                "score": None,  # no similarity ranking in reading order
+                "chunk_index": metadata["chunk_index"],
+                "document_id": metadata["document_id"],
+                "page": metadata.get("page"),
+            }
+        )
+    return chunks

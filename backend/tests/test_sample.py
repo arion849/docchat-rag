@@ -12,7 +12,7 @@ def test_sample_returns_stable_id(client, monkeypatch):
         recorded["num_chunks"] = len(chunks)
         recorded["filename"] = filename
 
-    monkeypatch.setattr(vector_store, "document_chunk_count", lambda doc_id: 0)
+    monkeypatch.setattr(vector_store, "first_chunk_metadata", lambda doc_id: None)
     monkeypatch.setattr(
         embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
     )
@@ -30,7 +30,12 @@ def test_sample_returns_stable_id(client, monkeypatch):
 
 
 def test_sample_is_idempotent(client, monkeypatch):
-    """If the sample is already stored, nothing is re-embedded."""
+    """If the sample is already stored with position metadata, nothing is re-embedded."""
+    monkeypatch.setattr(
+        vector_store,
+        "first_chunk_metadata",
+        lambda doc_id: {"document_id": "sample", "chunk_index": 0, "start_char": 0},
+    )
     monkeypatch.setattr(vector_store, "document_chunk_count", lambda doc_id: 12)
 
     def fail_embed(texts):
@@ -46,6 +51,38 @@ def test_sample_is_idempotent(client, monkeypatch):
         "filename": "sample-lease.txt",
         "num_chunks": 12,
     }
+
+
+def test_sample_reingests_legacy_data(client, monkeypatch):
+    """Chunks stored without position metadata are deleted and re-ingested."""
+    calls: dict = {}
+
+    monkeypatch.setattr(
+        vector_store,
+        "first_chunk_metadata",
+        lambda doc_id: {"document_id": "sample", "chunk_index": 0},
+    )
+    monkeypatch.setattr(
+        vector_store,
+        "delete_document",
+        lambda doc_id: calls.setdefault("deleted", doc_id),
+    )
+    monkeypatch.setattr(
+        embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
+    )
+    monkeypatch.setattr(
+        vector_store,
+        "add_chunks",
+        lambda doc_id, chunks, vectors, filename: calls.setdefault(
+            "added", len(chunks)
+        ),
+    )
+
+    resp = client.post("/documents/sample")
+
+    assert resp.status_code == 200
+    assert calls["deleted"] == "sample"
+    assert calls["added"] == resp.json()["num_chunks"]
 
 
 def test_sample_asset_exists_and_chunks():

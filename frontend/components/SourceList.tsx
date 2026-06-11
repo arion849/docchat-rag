@@ -1,13 +1,15 @@
 "use client";
 
 /**
- * SourceList — the verification panel. Shows the exact passages the selected
- * answer was built from, with a document spine marking where each passage
- * sits in the document. Faint ticks mark passages cited by other answers.
+ * SourceList — the verification panel. Shows the passages the selected
+ * answer cited (all retrieved ones if it cited none), with a document spine
+ * marking where each passage sits in the document. Faint ticks mark
+ * passages cited by other answers. Passage numbers are the sources'
+ * original indices so they match the inline [Source N] pills in the answer.
  */
 
 import type { Exchange } from "@/app/page";
-import type { SourceChunk } from "@/lib/api";
+import { visibleSources, type SourceChunk } from "@/lib/api";
 
 // Thresholds tuned for MiniLM cosine similarity (real scores run lower
 // than the design mock's).
@@ -22,7 +24,7 @@ function pct(score: number): number {
 }
 
 function Spine({
-  sources,
+  items,
   ghosts,
   numChunks,
   activeIdx,
@@ -30,13 +32,13 @@ function Spine({
   onPick,
   onHover,
 }: {
-  sources: SourceChunk[];
+  items: { source: SourceChunk; n: number }[];
   ghosts: number[];
   numChunks: number;
   activeIdx: number;
   hotIdx: number;
-  onPick: (i: number) => void;
-  onHover: (i: number) => void;
+  onPick: (n: number) => void;
+  onHover: (n: number) => void;
 }) {
   const total = Math.max(numChunks, 1);
   return (
@@ -49,17 +51,17 @@ function Spine({
           style={{ top: `calc(${(chunkIndex / total) * 100}% - 1px)` }}
         />
       ))}
-      {sources.map((s, i) => {
-        const active = i === activeIdx;
-        const hot = i === hotIdx;
+      {items.map(({ source, n }) => {
+        const active = n === activeIdx;
+        const hot = n === hotIdx;
         return (
           <button
-            key={i}
-            onClick={() => onPick(i)}
-            onMouseEnter={() => onHover(i)}
+            key={n}
+            onClick={() => onPick(n)}
+            onMouseEnter={() => onHover(n)}
             onMouseLeave={() => onHover(-1)}
-            title={`Passage ${s.chunk_index + 1} of ${total}`}
-            style={{ top: `calc(${(s.chunk_index / total) * 100}% - 10px)` }}
+            title={`Passage ${source.chunk_index + 1} of ${total}`}
+            style={{ top: `calc(${(source.chunk_index / total) * 100}% - 10px)` }}
             className={`absolute left-[5px] z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 text-[10px] font-bold text-ink transition-all ${
               active
                 ? "border-ink bg-hl"
@@ -68,7 +70,7 @@ function Spine({
                   : "border-tick bg-white"
             }`}
           >
-            {i + 1}
+            {n + 1}
           </button>
         );
       })}
@@ -84,7 +86,7 @@ function Spine({
 
 function Passage({
   s,
-  i,
+  n,
   numChunks,
   active,
   hot,
@@ -92,17 +94,17 @@ function Passage({
   onHover,
 }: {
   s: SourceChunk;
-  i: number;
+  n: number;
   numChunks: number;
   active: boolean;
   hot: boolean;
   onClick: () => void;
-  onHover: (i: number) => void;
+  onHover: (n: number) => void;
 }) {
   return (
     <div
       onClick={onClick}
-      onMouseEnter={() => onHover(i)}
+      onMouseEnter={() => onHover(n)}
       onMouseLeave={() => onHover(-1)}
       className={`dc-fade cursor-pointer rounded-xl bg-white p-[13px] px-[15px] text-[13px] leading-relaxed transition-all ${
         active
@@ -118,20 +120,25 @@ function Passage({
             active ? "border-ink bg-hl" : "border-tick bg-transparent"
           }`}
         >
-          {i + 1}
+          {n + 1}
         </span>
         <span>
           Passage {s.chunk_index + 1} of {Math.max(numChunks, 1)}
+          {s.page != null && <span className="text-mute"> · Page {s.page}</span>}
         </span>
-        <span className="ml-auto inline-flex items-center gap-1.5">
-          {matchLabel(s.score)}
-          <span className="inline-block h-1 w-[34px] overflow-hidden rounded-sm bg-sand">
-            <span
-              className={`block h-full ${active ? "bg-ink" : "bg-[#c9c2af]"}`}
-              style={{ width: `${pct(s.score)}%` }}
-            />
+        {s.score != null ? (
+          <span className="ml-auto inline-flex items-center gap-1.5">
+            {matchLabel(s.score)}
+            <span className="inline-block h-1 w-[34px] overflow-hidden rounded-sm bg-sand">
+              <span
+                className={`block h-full ${active ? "bg-ink" : "bg-[#c9c2af]"}`}
+                style={{ width: `${pct(s.score)}%` }}
+              />
+            </span>
           </span>
-        </span>
+        ) : (
+          <span className="ml-auto font-normal">In reading order</span>
+        )}
       </div>
       <span className={active ? "" : "line-clamp-2"}>{s.text}</span>
     </div>
@@ -146,8 +153,8 @@ interface SourceListProps {
   ghosts: number[];
   open: boolean;
   onClose: () => void;
-  onPick: (i: number) => void;
-  onHover: (i: number) => void;
+  onPick: (n: number) => void;
+  onHover: (n: number) => void;
 }
 
 export default function SourceList({
@@ -161,6 +168,7 @@ export default function SourceList({
   onPick,
   onHover,
 }: SourceListProps) {
+  const visible = current ? visibleSources(current.response) : [];
   // <lg: a slide-up bottom sheet driven by `open`. ≥lg: the lg:* variants win
   // over the conditional translate, so the panel is always visible.
   return (
@@ -190,10 +198,10 @@ export default function SourceList({
         </button>
       </div>
 
-      {current && current.response.sources.length > 0 ? (
+      {current && visible.length > 0 ? (
         <div className="flex flex-1 gap-3.5 overflow-y-auto overscroll-contain pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-4 pr-4 pt-6 lg:gap-[18px] lg:py-8 lg:pl-5 lg:pr-6">
           <Spine
-            sources={current.response.sources}
+            items={visible}
             ghosts={ghosts}
             numChunks={numChunks}
             activeIdx={selSrc}
@@ -202,21 +210,22 @@ export default function SourceList({
             onHover={onHover}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-[11px]">
-            {current.response.sources.map((s, i) => (
+            {visible.map(({ source, n }) => (
               <Passage
-                key={i}
-                s={s}
-                i={i}
+                key={n}
+                s={source}
+                n={n}
                 numChunks={numChunks}
-                active={i === selSrc}
-                hot={i === hot}
-                onClick={() => onPick(i)}
+                active={n === selSrc}
+                hot={n === hot}
+                onClick={() => onPick(n)}
                 onHover={onHover}
               />
             ))}
             <p className="mx-0.5 mt-1 text-[11.5px] leading-relaxed text-faint">
-              These are the exact passages the answer was built from. The dots
-              on the line show where each one sits in your document.
+              {current.response.mode === "summary"
+                ? "For summaries, these are the document's passages in reading order — not similarity matches."
+                : "These are the passages the answer cited. The dots on the line show where each one sits in your document."}
             </p>
           </div>
         </div>

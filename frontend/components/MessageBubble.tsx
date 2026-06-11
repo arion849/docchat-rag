@@ -4,10 +4,12 @@
  * MessageBubble — one exchange: the question bubble plus the answer card
  * with its "Backed by" citation pills linking into the verification panel.
  * "[Source N]" mentions inside the answer text become clickable inline pills
- * that jump to the same passage.
+ * that jump to the same passage. Once the answer is complete, only the
+ * sources it actually cited are shown (all of them if it cited none).
  */
 
 import type { Exchange } from "@/app/page";
+import { visibleSources } from "@/lib/api";
 
 const CITATION = /\[Source (\d+)\]/g;
 
@@ -99,6 +101,7 @@ export default function MessageBubble({
   onHoverSource,
 }: MessageBubbleProps) {
   const { question, response } = exchange;
+  const visible = visibleSources(response);
   return (
     <>
       <p className="dc-fade max-w-[85%] self-end rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-sm leading-normal text-paper sm:max-w-[75%]">
@@ -121,8 +124,10 @@ export default function MessageBubble({
           />
         </p>
         <div className="mt-3 flex items-center gap-2 lg:gap-[7px]">
-          <span className="mr-0.5 text-[11.5px] text-mute">Backed by</span>
-          {response.sources.map((_, n) => (
+          <span className="mr-0.5 text-[11.5px] text-mute">
+            {response.mode === "summary" ? "Summary of" : "Backed by"}
+          </span>
+          {visible.map(({ n }) => (
             <Pill
               key={n}
               n={n}

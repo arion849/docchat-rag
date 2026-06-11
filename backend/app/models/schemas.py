@@ -4,6 +4,8 @@ These define the API contract the frontend depends on. Keeping them in one
 place makes the contract easy to read and to generate types from later.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -50,20 +52,41 @@ class QueryRequest(BaseModel):
         description="Prior turns, oldest first, so follow-ups have context. "
         "Only the most recent turns are included in the prompt.",
     )
+    mode: Literal["auto", "qa", "summary"] = Field(
+        default="auto",
+        description=(
+            "auto = detect summary-style questions; summary = read the "
+            "document in order instead of similarity search."
+        ),
+    )
 
 
 class SourceChunk(BaseModel):
     """A retrieved chunk surfaced so the user can verify the answer."""
 
     text: str
-    score: float = Field(..., description="Similarity score (higher = closer).")
+    score: float | None = Field(
+        default=None,
+        description="Similarity score (higher = closer); null in summary mode.",
+    )
     chunk_index: int
     document_id: str
+    page: int | None = Field(
+        default=None, description="1-based page number (PDF documents only)."
+    )
 
 
 class QueryResponse(BaseModel):
-    """Answer plus the top-k chunks used to generate it."""
+    """Answer plus the retrieved chunks and which of them it cited."""
 
     answer: str
     sources: list[SourceChunk]
+    cited: list[int] = Field(
+        default_factory=list,
+        description="Indices into `sources` the answer actually cited, in "
+        "first-appearance order. Empty = no usable inline citations.",
+    )
     model: str = Field(..., description="LLM model that produced the answer.")
+    mode: Literal["qa", "summary"] = Field(
+        default="qa", description="How the context was retrieved."
+    )

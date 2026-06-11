@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     chunk_size: int = 800        # characters per chunk
     chunk_overlap: int = 120     # characters of overlap between chunks
     top_k: int = 3               # source chunks returned per query
+    # Character budget for summary mode (document read in order, ~6k tokens).
+    summary_context_chars: int = 24000
 
     # --- Server / CORS -----------------------------------------------------
     cors_origins: list[str] = ["http://localhost:3000"]

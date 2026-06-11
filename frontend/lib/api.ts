@@ -13,11 +13,15 @@ const BASE_URL = normalizeBaseUrl(
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000",
 );
 
+/** "auto" lets the backend detect summary-style questions itself. */
+export type QueryMode = "auto" | "summary";
+
 export interface SourceChunk {
   text: string;
-  score: number;
+  score: number | null; // null in summary mode (no similarity ranking)
   chunk_index: number;
   document_id: string;
+  page: number | null; // 1-based page number, PDFs only
 }
 
 export interface ChatTurn {
@@ -28,7 +32,10 @@ export interface ChatTurn {
 export interface QueryResponse {
   answer: string;
   sources: SourceChunk[];
+  /** Indices into `sources` the answer actually cited; empty = none parsed. */
+  cited: number[];
   model: string;
+  mode: "qa" | "summary";
 }
 
 export interface UploadResponse {
@@ -41,6 +48,22 @@ export interface DocumentInfo {
   document_id: string;
   filename: string;
   num_chunks: number;
+}
+
+/**
+ * The sources worth showing for an answer, keeping each one's original
+ * index `n` so inline [Source N] pills keep pointing at the right passage.
+ * Falls back to all retrieved sources when the answer cited nothing.
+ */
+export function visibleSources(
+  response: QueryResponse,
+): { source: SourceChunk; n: number }[] {
+  const indices = response.cited?.length
+    ? response.cited
+    : response.sources.map((_, i) => i);
+  return indices
+    .filter((n) => n >= 0 && n < response.sources.length)
+    .map((n) => ({ source: response.sources[n], n }));
 }
 
 /** Extract a readable message from a FastAPI error response. */
@@ -93,21 +116,28 @@ export async function askQuestion(
   question: string,
   documentId: string | null,
   history: ChatTurn[] = [],
+  mode: QueryMode = "auto",
 ): Promise<QueryResponse> {
   const res = await fetch(`${BASE_URL}/query`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, document_id: documentId, history }),
+    body: JSON.stringify({ question, document_id: documentId, history, mode }),
   });
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
 }
 
 export interface StreamHandlers {
-  /** Retrieved passages + model name; arrives once, before any answer text. */
-  onSources: (sources: SourceChunk[], model: string) => void;
+  /** Retrieved passages + model + mode; arrives once, before any answer text. */
+  onSources: (
+    sources: SourceChunk[],
+    model: string,
+    mode: "qa" | "summary",
+  ) => void;
   /** A fragment of answer text, in order. */
   onDelta: (text: string) => void;
+  /** Indices of the sources the finished answer cited; arrives last. */
+  onDone?: (cited: number[]) => void;
 }
 
 function dispatchSseBlock(block: string, handlers: StreamHandlers): void {
@@ -119,8 +149,10 @@ function dispatchSseBlock(block: string, handlers: StreamHandlers): void {
   }
   if (!event || !data) return;
   const parsed = JSON.parse(data);
-  if (event === "sources") handlers.onSources(parsed.sources, parsed.model);
+  if (event === "sources")
+    handlers.onSources(parsed.sources, parsed.model, parsed.mode ?? "qa");
   else if (event === "delta") handlers.onDelta(parsed.text);
+  else if (event === "done") handlers.onDone?.(parsed.cited ?? []);
   else if (event === "error") throw new Error(parsed.detail);
 }
 
@@ -133,11 +165,12 @@ export async function askQuestionStream(
   documentId: string | null,
   history: ChatTurn[],
   handlers: StreamHandlers,
+  mode: QueryMode = "auto",
 ): Promise<void> {
   const res = await fetch(`${BASE_URL}/query/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, document_id: documentId, history }),
+    body: JSON.stringify({ question, document_id: documentId, history, mode }),
   });
   if (!res.ok || !res.body) throw new Error(await errorMessage(res));
 

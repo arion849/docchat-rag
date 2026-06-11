@@ -7,13 +7,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { DocMeta, Exchange } from "@/app/page";
+import type { QueryMode } from "@/lib/api";
 import MessageBubble from "@/components/MessageBubble";
 import { Dots, SendIcon } from "@/components/icons";
 
-const SUGGESTED = [
-  "Summarize this document",
-  "What are the key points?",
-  "Any dates or deadlines I should know?",
+// "Summarize" sets the mode explicitly; the backend also auto-detects
+// summary-style wording for typed questions.
+const SUGGESTED: { label: string; mode: QueryMode }[] = [
+  { label: "Summarize this document", mode: "summary" },
+  { label: "What are the key points?", mode: "auto" },
+  { label: "Any dates or deadlines I should know?", mode: "auto" },
 ];
 
 interface ChatInterfaceProps {
@@ -29,7 +32,7 @@ interface ChatInterfaceProps {
   onSelectExchange: (i: number) => void;
   onPickSource: (i: number, n: number) => void;
   onHoverSource: (n: number) => void;
-  onAsk: (question: string) => void;
+  onAsk: (question: string, mode?: QueryMode) => void;
 }
 
 export default function ChatInterface({
@@ -54,14 +57,14 @@ export default function ChatInterface({
     if (el) el.scrollTop = el.scrollHeight;
   }, [exchanges, pending]);
 
-  function submit(question: string) {
+  function submit(question: string, mode: QueryMode = "auto") {
     if (!question.trim() || busy) return;
-    onAsk(question);
+    onAsk(question, mode);
     setDraft("");
   }
 
   const remaining = SUGGESTED.filter(
-    (s) => !exchanges.some((e) => e.question === s) && pending !== s,
+    (s) => !exchanges.some((e) => e.question === s.label) && pending !== s.label,
   );
 
   return (
@@ -116,11 +119,11 @@ export default function ChatInterface({
             <div className="mb-2.5 flex flex-wrap gap-2">
               {remaining.map((s) => (
                 <button
-                  key={s}
-                  onClick={() => submit(s)}
+                  key={s.label}
+                  onClick={() => submit(s.label, s.mode)}
                   className="rounded-full border border-line2 bg-white px-3.5 py-[7px] text-[12.5px] text-[#5d594f]"
                 >
-                  {s}
+                  {s.label}
                 </button>
               ))}
             </div>

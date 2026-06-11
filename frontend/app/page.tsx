@@ -16,7 +16,9 @@ import {
   listDocuments,
   loadSampleDocument,
   uploadDocument,
+  visibleSources,
   type DocumentInfo,
+  type QueryMode,
   type QueryResponse,
 } from "@/lib/api";
 import ChatInterface from "@/components/ChatInterface";
@@ -54,7 +56,9 @@ export default function Home() {
   const [streaming, setStreaming] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [queryError, setQueryError] = useState("");
-  // selection: which exchange / which of its sources the right panel shows
+  // selection: which exchange / which of its sources the right panel shows.
+  // selSrc/hot hold ORIGINAL source indices (so inline [Source N] pills and
+  // the cited-only panel stay in sync even when some sources are hidden).
   const [selEx, setSelEx] = useState(-1);
   const [selSrc, setSelSrc] = useState(0);
   const [hot, setHot] = useState(-1);
@@ -146,7 +150,7 @@ export default function Home() {
     }
   }
 
-  async function handleAsk(q: string) {
+  async function handleAsk(q: string, mode: QueryMode = "auto") {
     const question = q.trim();
     if (!question || pending || streaming || !doc) return;
     setQueryError("");
@@ -158,33 +162,54 @@ export default function Home() {
     }));
     const index = exchanges.length;
     try {
-      await askQuestionStream(question, doc.documentId, history, {
-        onSources: (sources, model) => {
-          // Sources arrive before any answer text: swap the "searching"
-          // bubble for a live exchange and stream the answer into it.
-          setPending(null);
-          setStreaming(true);
-          setExchanges((prev) => [
-            ...prev,
-            { question, response: { answer: "", sources, model } },
-          ]);
-          setSelEx(index);
-          setSelSrc(0);
-          setHot(-1);
+      await askQuestionStream(
+        question,
+        doc.documentId,
+        history,
+        {
+          onSources: (sources, model, responseMode) => {
+            // Sources arrive before any answer text: swap the "searching"
+            // bubble for a live exchange and stream the answer into it.
+            setPending(null);
+            setStreaming(true);
+            setExchanges((prev) => [
+              ...prev,
+              {
+                question,
+                response: { answer: "", sources, cited: [], model, mode: responseMode },
+              },
+            ]);
+            setSelEx(index);
+            setSelSrc(0);
+            setHot(-1);
+          },
+          onDelta: (text) => {
+            setExchanges((prev) =>
+              prev.map((e, i) =>
+                i === prev.length - 1
+                  ? {
+                      ...e,
+                      response: { ...e.response, answer: e.response.answer + text },
+                    }
+                  : e,
+              ),
+            );
+          },
+          onDone: (cited) => {
+            // The finished answer reveals which sources it cited: narrow the
+            // panel to those and select the first one.
+            setExchanges((prev) =>
+              prev.map((e, i) =>
+                i === prev.length - 1
+                  ? { ...e, response: { ...e.response, cited } }
+                  : e,
+              ),
+            );
+            if (cited.length) setSelSrc(cited[0]);
+          },
         },
-        onDelta: (text) => {
-          setExchanges((prev) =>
-            prev.map((e, i) =>
-              i === prev.length - 1
-                ? {
-                    ...e,
-                    response: { ...e.response, answer: e.response.answer + text },
-                  }
-                : e,
-            ),
-          );
-        },
-      });
+        mode,
+      );
     } catch (err) {
       setQueryError(err instanceof Error ? err.message : "Query failed.");
     } finally {
@@ -215,7 +240,7 @@ export default function Home() {
   // Passages cited by *other* answers — faint ticks on the spine.
   const ghosts = exchanges
     .filter((_, i) => i !== selEx)
-    .flatMap((e) => e.response.sources.map((s) => s.chunk_index));
+    .flatMap((e) => visibleSources(e.response).map(({ source }) => source.chunk_index));
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -272,7 +297,7 @@ export default function Home() {
               hot={hot}
               onSelectExchange={(i) => {
                 setSelEx(i);
-                setSelSrc(0);
+                setSelSrc(visibleSources(exchanges[i].response)[0]?.n ?? 0);
                 setHot(-1);
                 setSheetOpen(true);
               }}

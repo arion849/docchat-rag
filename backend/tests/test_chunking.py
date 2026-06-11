@@ -5,7 +5,12 @@ import io
 import docx
 import pytest
 
-from app.services.chunking import DOCX_CONTENT_TYPE, chunk_text, extract_text
+from app.services.chunking import (
+    DOCX_CONTENT_TYPE,
+    chunk_document,
+    chunk_text,
+    extract_text,
+)
 
 
 # --- chunk_text ----------------------------------------------------------
@@ -72,6 +77,32 @@ def test_overlap_must_be_smaller_than_chunk_size():
 def test_chunk_size_must_be_positive():
     with pytest.raises(ValueError):
         chunk_text("some text", chunk_size=0, overlap=0)
+
+
+# --- chunk_document ------------------------------------------------------
+
+
+def test_chunk_document_tracks_offsets_and_pages():
+    pages = ["Alpha page one text.", "Beta page two text."]
+    chunks = chunk_document(pages, chunk_size=25, overlap=5, paginated=True)
+
+    assert chunks[0].text == "Alpha page one text."
+    assert chunks[0].start == 0
+    assert chunks[0].page == 1
+    assert chunks[-1].text == "Beta page two text."
+    assert chunks[-1].page == 2
+
+
+def test_chunk_document_without_pagination_has_no_pages():
+    chunks = chunk_document(["Some plain text."], chunk_size=100, overlap=10)
+    assert all(chunk.page is None for chunk in chunks)
+
+
+def test_chunk_document_skips_empty_pages_but_keeps_numbering():
+    pages = ["Alpha page one text.", "", "Gamma page three text."]
+    chunks = chunk_document(pages, chunk_size=25, overlap=5, paginated=True)
+    assert chunks[0].page == 1
+    assert chunks[-1].page == 3
 
 
 # --- extract_text --------------------------------------------------------

@@ -40,14 +40,16 @@ def upload_document(request: Request, file: UploadFile = File(...)) -> UploadRes
             detail=f"File exceeds the {settings.max_upload_mb}MB upload limit.",
         )
 
-    text = chunking.extract_text(file_bytes, file.content_type)
-    if not text:
+    pages = chunking.extract_pages(file_bytes, file.content_type)
+    if not any(page.strip() for page in pages):
         raise HTTPException(
             status_code=400, detail="No extractable text found in the file."
         )
 
-    chunks = chunking.chunk_text(text)
-    vectors = embeddings.embed_texts(chunks)
+    chunks = chunking.chunk_document(
+        pages, paginated=file.content_type == "application/pdf"
+    )
+    vectors = embeddings.embed_texts([chunk.text for chunk in chunks])
     document_id = uuid4().hex
     filename = file.filename or "upload"
     vector_store.add_chunks(document_id, chunks, vectors, filename)
