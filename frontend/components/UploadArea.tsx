@@ -26,6 +26,7 @@ interface UploadAreaProps {
   onFile: (file: File) => void;
   onSample: () => void;
   onOpenSaved: (doc: DocumentInfo) => void;
+  onOpenAll: () => void;
   onDeleteSaved: (documentId: string) => void;
 }
 
@@ -38,6 +39,7 @@ export default function UploadArea({
   onFile,
   onSample,
   onOpenSaved,
+  onOpenAll,
   onDeleteSaved,
 }: UploadAreaProps) {
   const [drag, setDrag] = useState(false);
@@ -137,6 +139,14 @@ export default function UploadArea({
                 </li>
               ))}
             </ul>
+            {saved.length >= 2 && (
+              <button
+                onClick={onOpenAll}
+                className="mt-1.5 w-full rounded-lg border border-dashed border-line2 px-2 py-2 text-[12.5px] font-semibold text-[#5d594f] transition-colors hover:bg-[#faf7f1] hover:text-ink"
+              >
+                Ask across all {saved.length} documents
+              </button>
+            )}
           </div>
         )}
         </div>

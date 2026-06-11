@@ -29,10 +29,13 @@ import { DocGlyph } from "@/components/icons";
 export type Phase = "empty" | "ingesting" | "ready";
 
 export interface DocMeta {
-  documentId: string;
+  /** null = "all documents" mode: retrieval searches the whole shelf. */
+  documentId: string | null;
   filename: string;
   numChunks: number;
   sizeLabel: string;
+  /** Set in "all documents" mode: how many documents are being searched. */
+  numDocs?: number;
 }
 
 export interface Exchange {
@@ -83,6 +86,18 @@ export default function Home() {
       filename: d.filename,
       numChunks: d.num_chunks,
       sizeLabel: "stored",
+    });
+    setPhase("ready");
+  }
+
+  function openAll() {
+    // No document_id on queries = the backend searches every ingested doc.
+    setDoc({
+      documentId: null,
+      filename: "All documents",
+      numChunks: savedDocs.reduce((sum, d) => sum + d.num_chunks, 0),
+      sizeLabel: `${savedDocs.length} documents`,
+      numDocs: savedDocs.length,
     });
     setPhase("ready");
   }
@@ -176,7 +191,14 @@ export default function Home() {
               ...prev,
               {
                 question,
-                response: { answer: "", sources, cited: [], model, mode: responseMode },
+                response: {
+                  answer: "",
+                  sources,
+                  cited: [],
+                  highlights: [],
+                  model,
+                  mode: responseMode,
+                },
               },
             ]);
             setSelEx(index);
@@ -195,13 +217,14 @@ export default function Home() {
               ),
             );
           },
-          onDone: (cited) => {
-            // The finished answer reveals which sources it cited: narrow the
-            // panel to those and select the first one.
+          onDone: (cited, highlights) => {
+            // The finished answer reveals which sources it cited and which
+            // of their sentences back it: narrow the panel to those sources
+            // and select the first one.
             setExchanges((prev) =>
               prev.map((e, i) =>
                 i === prev.length - 1
-                  ? { ...e, response: { ...e.response, cited } }
+                  ? { ...e, response: { ...e.response, cited, highlights } }
                   : e,
               ),
             );
@@ -237,10 +260,14 @@ export default function Home() {
   }
 
   const current = selEx >= 0 ? exchanges[selEx] : null;
-  // Passages cited by *other* answers — faint ticks on the spine.
-  const ghosts = exchanges
-    .filter((_, i) => i !== selEx)
-    .flatMap((e) => visibleSources(e.response).map(({ source }) => source.chunk_index));
+  const allDocs = doc != null && doc.documentId === null;
+  // Passages cited by *other* answers — faint ticks on the spine. The spine
+  // only makes sense within one document, so skip it in all-documents mode.
+  const ghosts = allDocs
+    ? []
+    : exchanges
+        .filter((_, i) => i !== selEx)
+        .flatMap((e) => visibleSources(e.response).map(({ source }) => source.chunk_index));
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -258,6 +285,7 @@ export default function Home() {
               <span className="max-w-[110px] truncate sm:max-w-[200px]">{doc.filename}</span>
               <span className="hidden font-normal text-faint sm:inline">
                 {doc.numChunks} passages
+                {doc.numDocs != null && ` · ${doc.numDocs} documents`}
               </span>
             </span>
             <button
@@ -283,11 +311,13 @@ export default function Home() {
               onFile={handleFile}
               onSample={handleSample}
               onOpenSaved={openSaved}
+              onOpenAll={openAll}
               onDeleteSaved={handleDeleteSaved}
             />
           ) : (
             <ChatInterface
               doc={doc!}
+              allDocs={allDocs}
               exchanges={exchanges}
               pending={pending}
               busy={!!pending || streaming}
@@ -320,6 +350,7 @@ export default function Home() {
         )}
         <SourceList
           current={current}
+          allDocs={allDocs}
           numChunks={doc?.numChunks ?? 0}
           selSrc={selSrc}
           hot={hot}

@@ -10,6 +10,7 @@ FAKE_HITS = [
         "score": 0.92,
         "chunk_index": 0,
         "document_id": "doc1",
+        "filename": "demo.txt",
         "page": None,
     },
     {
@@ -17,6 +18,7 @@ FAKE_HITS = [
         "score": 0.85,
         "chunk_index": 1,
         "document_id": "doc1",
+        "filename": "demo.txt",
         "page": 2,
     },
 ]
@@ -84,7 +86,7 @@ def test_query_returns_answer_and_sources(client, monkeypatch):
 
 def test_query_reports_cited_sources(client, monkeypatch):
     """[Source N] markers in the answer become 0-based cited indices."""
-    _patch_qa(monkeypatch, "It is built on ChromaDB [Source 2].")
+    _patch_qa(monkeypatch, "DocChat uses ChromaDB for retrieval [Source 2].")
 
     resp = client.post(
         "/query", json={"question": "What store does it use?", "document_id": "doc1"}
@@ -94,6 +96,11 @@ def test_query_reports_cited_sources(client, monkeypatch):
     body = resp.json()
     assert body["cited"] == [1]
     assert body["sources"][1]["page"] == 2
+    assert body["sources"][1]["filename"] == "demo.txt"
+    # The answer reuses Source 2's wording, so that sentence is highlighted.
+    assert body["highlights"][0] == []
+    [[start, end]] = body["highlights"][1]
+    assert FAKE_HITS[1]["text"][start:end] == "It uses ChromaDB for retrieval."
 
 
 def test_summary_mode_reads_document_in_order(client, monkeypatch):
@@ -177,7 +184,10 @@ def test_query_stream_emits_sources_deltas_done(client, monkeypatch):
     assert events[0][1]["sources"][0]["text"] == "DocChat is a RAG demo."
     deltas = [data["text"] for event, data in events if event == "delta"]
     assert "".join(deltas) == "Built on ChromaDB [Source 2]."
-    assert events[-1] == ("done", {"cited": [1]})
+    assert events[-1][0] == "done"
+    assert events[-1][1]["cited"] == [1]
+    # Highlight spans ride along on "done", parallel to the sources.
+    assert len(events[-1][1]["highlights"]) == len(FAKE_HITS)
 
 
 def test_query_stream_reports_llm_failure_as_error_event(client, monkeypatch):
@@ -223,6 +233,37 @@ def test_build_prompt_numbers_sources():
     assert "[Source 2]\nSecond passage." in prompt
     assert "CONVERSATION SO FAR:" not in prompt
     assert prompt.index("CONTEXT:") < prompt.index("QUESTION:")
+
+
+def test_build_prompt_names_documents_when_context_spans_several():
+    """Cross-document context labels each source with its filename."""
+    from app.models.schemas import SourceChunk
+
+    sources = [
+        SourceChunk(
+            text="Rent is $1,450.",
+            score=0.9,
+            chunk_index=0,
+            document_id="a",
+            filename="lease.pdf",
+        ),
+        SourceChunk(
+            text="Coverage starts May 1.",
+            score=0.8,
+            chunk_index=2,
+            document_id="b",
+            filename="policy.docx",
+        ),
+    ]
+    prompt = rag.build_prompt("When does coverage start?", sources)
+    assert "[Source 1] (from lease.pdf)" in prompt
+    assert "[Source 2] (from policy.docx)" in prompt
+
+    # Single-document context keeps the plain labels.
+    sources[1].document_id = "a"
+    sources[1].filename = "lease.pdf"
+    prompt = rag.build_prompt("When?", sources)
+    assert "(from lease.pdf)" not in prompt
 
 
 def test_build_prompt_includes_recent_history_only():

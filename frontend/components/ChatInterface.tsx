@@ -19,8 +19,17 @@ const SUGGESTED: { label: string; mode: QueryMode }[] = [
   { label: "Any dates or deadlines I should know?", mode: "auto" },
 ];
 
+// Across the whole shelf there's no reading order to summarize, so the
+// suggestions lean on retrieval instead.
+const SUGGESTED_ALL: { label: string; mode: QueryMode }[] = [
+  { label: "What are these documents about?", mode: "auto" },
+  { label: "Any dates or deadlines I should know?", mode: "auto" },
+];
+
 interface ChatInterfaceProps {
   doc: DocMeta;
+  /** True when the chat searches every ingested document, not just one. */
+  allDocs: boolean;
   exchanges: Exchange[];
   pending: string | null;
   /** True while a question is in flight (searching or streaming the answer). */
@@ -37,6 +46,7 @@ interface ChatInterfaceProps {
 
 export default function ChatInterface({
   doc,
+  allDocs,
   exchanges,
   pending,
   busy,
@@ -63,7 +73,7 @@ export default function ChatInterface({
     setDraft("");
   }
 
-  const remaining = SUGGESTED.filter(
+  const remaining = (allDocs ? SUGGESTED_ALL : SUGGESTED).filter(
     (s) => !exchanges.some((e) => e.question === s.label) && pending !== s.label,
   );
 
@@ -74,10 +84,14 @@ export default function ChatInterface({
           {exchanges.length === 0 && !pending && (
             <div className="mb-2 mt-10 text-center">
               <h2 className="mb-1.5 text-xl font-bold tracking-tight">
-                Read — {doc.numChunks} passages ready.
+                {allDocs
+                  ? `Read — ${doc.numChunks} passages across ${doc.numDocs} documents.`
+                  : `Read — ${doc.numChunks} passages ready.`}
               </h2>
               <p className="text-[13.5px] text-mute">
-                Ask anything about your document, or start with one of these.
+                {allDocs
+                  ? "Ask anything — every answer says which document it came from."
+                  : "Ask anything about your document, or start with one of these."}
               </p>
             </div>
           )}
@@ -135,7 +149,11 @@ export default function ChatInterface({
               onKeyDown={(e) => {
                 if (e.key === "Enter") submit(draft);
               }}
-              placeholder="Ask your document anything…"
+              placeholder={
+                allDocs
+                  ? "Ask across all your documents…"
+                  : "Ask your document anything…"
+              }
               className="flex-1 border-none bg-transparent text-base text-ink outline-none placeholder:text-faint sm:text-sm"
             />
             <button

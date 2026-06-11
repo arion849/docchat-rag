@@ -21,6 +21,7 @@ export interface SourceChunk {
   score: number | null; // null in summary mode (no similarity ranking)
   chunk_index: number;
   document_id: string;
+  filename: string | null; // names the document in cross-document answers
   page: number | null; // 1-based page number, PDFs only
 }
 
@@ -34,6 +35,11 @@ export interface QueryResponse {
   sources: SourceChunk[];
   /** Indices into `sources` the answer actually cited; empty = none parsed. */
   cited: number[];
+  /**
+   * Parallel to `sources`: [start, end) character spans of the sentences in
+   * each passage that back the answer, for highlighting.
+   */
+  highlights: number[][][];
   model: string;
   mode: "qa" | "summary";
 }
@@ -136,8 +142,11 @@ export interface StreamHandlers {
   ) => void;
   /** A fragment of answer text, in order. */
   onDelta: (text: string) => void;
-  /** Indices of the sources the finished answer cited; arrives last. */
-  onDone?: (cited: number[]) => void;
+  /**
+   * Indices of the sources the finished answer cited, plus per-source
+   * highlight spans for the supporting sentences; arrives last.
+   */
+  onDone?: (cited: number[], highlights: number[][][]) => void;
 }
 
 function dispatchSseBlock(block: string, handlers: StreamHandlers): void {
@@ -152,7 +161,8 @@ function dispatchSseBlock(block: string, handlers: StreamHandlers): void {
   if (event === "sources")
     handlers.onSources(parsed.sources, parsed.model, parsed.mode ?? "qa");
   else if (event === "delta") handlers.onDelta(parsed.text);
-  else if (event === "done") handlers.onDone?.(parsed.cited ?? []);
+  else if (event === "done")
+    handlers.onDone?.(parsed.cited ?? [], parsed.highlights ?? []);
   else if (event === "error") throw new Error(parsed.detail);
 }
 

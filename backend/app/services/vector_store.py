@@ -125,6 +125,7 @@ def query_chunks(
             "score": round(1.0 - distance, 4),
             "chunk_index": metadata["chunk_index"],
             "document_id": metadata["document_id"],
+            "filename": metadata.get("filename"),
             # .get(): chunks ingested before position metadata have no page.
             "page": metadata.get("page"),
         }
@@ -159,6 +160,7 @@ def get_document_chunks(document_id: str, max_chars: int) -> list[dict]:
                 "score": None,  # no similarity ranking in reading order
                 "chunk_index": metadata["chunk_index"],
                 "document_id": metadata["document_id"],
+                "filename": metadata.get("filename"),
                 "page": metadata.get("page"),
             }
         )

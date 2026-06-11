@@ -71,6 +71,11 @@ class SourceChunk(BaseModel):
     )
     chunk_index: int
     document_id: str
+    filename: str | None = Field(
+        default=None,
+        description="Source document's filename, so cross-document answers "
+        "can say where each passage came from.",
+    )
     page: int | None = Field(
         default=None, description="1-based page number (PDF documents only)."
     )
@@ -85,6 +90,11 @@ class QueryResponse(BaseModel):
         default_factory=list,
         description="Indices into `sources` the answer actually cited, in "
         "first-appearance order. Empty = no usable inline citations.",
+    )
+    highlights: list[list[tuple[int, int]]] = Field(
+        default_factory=list,
+        description="Parallel to `sources`: (start, end) character spans of "
+        "the sentences in each passage that back the answer.",
     )
     model: str = Field(..., description="LLM model that produced the answer.")
     mode: Literal["qa", "summary"] = Field(

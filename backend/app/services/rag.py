@@ -14,6 +14,7 @@ from app.config import settings
 from app.llm.factory import get_llm
 from app.models.schemas import ChatTurn, QueryRequest, QueryResponse, SourceChunk
 from app.services import embeddings, vector_store
+from app.services.highlighting import compute_highlights
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,13 @@ def _format_history(history: list[ChatTurn]) -> str:
     return "\n\n".join(lines)
 
 
+def _source_label(source: SourceChunk, multi_doc: bool) -> str:
+    """Filename tag appended to a source header in cross-document prompts."""
+    if multi_doc and source.filename:
+        return f" (from {source.filename})"
+    return ""
+
+
 def build_prompt(
     question: str,
     sources: list[SourceChunk],
@@ -63,8 +71,11 @@ def build_prompt(
 ) -> str:
     """Assemble a grounded user prompt from retrieved chunks (+ chat history)."""
     if sources:
+        # When retrieval spans documents, name each one so the answer can
+        # say where a fact came from ("According to lease.pdf ...").
+        multi_doc = len({source.document_id for source in sources}) > 1
         context = "\n\n".join(
-            f"[Source {i}]\n{source.text}"
+            f"[Source {i}]{_source_label(source, multi_doc)}\n{source.text}"
             for i, source in enumerate(sources, start=1)
         )
     else:
@@ -129,10 +140,12 @@ def answer_question(payload: QueryRequest) -> QueryResponse:
     prompt = build_prompt(payload.question, sources, payload.history, mode)
     llm = get_llm()
     answer = llm.complete(SYSTEM_PROMPT, prompt)
+    cited = extract_citations(answer, len(sources))
     return QueryResponse(
         answer=answer,
         sources=sources,
-        cited=extract_citations(answer, len(sources)),
+        cited=cited,
+        highlights=compute_highlights(answer, [s.text for s in sources], cited),
         model=llm.model,
         mode=mode,
     )
@@ -144,7 +157,8 @@ def stream_answer(payload: QueryRequest) -> Iterator[tuple[str, dict]]:
     Event order: one "sources" (retrieved chunks + model + mode, sent up
     front so the UI can render the verification panel immediately), then
     "delta" events carrying answer text, then a final "done" with the
-    indices of the sources the finished answer cited.
+    indices of the sources the finished answer cited and the highlight
+    spans marking the sentences that back it.
     """
     mode = _resolve_mode(payload)
     sources = _retrieve(payload, mode)
@@ -162,5 +176,7 @@ def stream_answer(payload: QueryRequest) -> Iterator[tuple[str, dict]]:
     for text in llm.complete_stream(SYSTEM_PROMPT, prompt):
         answer_parts.append(text)
         yield ("delta", {"text": text})
-    cited = extract_citations("".join(answer_parts), len(sources))
-    yield ("done", {"cited": cited})
+    answer = "".join(answer_parts)
+    cited = extract_citations(answer, len(sources))
+    highlights = compute_highlights(answer, [s.text for s in sources], cited)
+    yield ("done", {"cited": cited, "highlights": highlights})
