@@ -3,9 +3,12 @@
 /**
  * SourceList — the verification panel. Shows the passages the selected
  * answer cited (all retrieved ones if it cited none), with a document spine
- * marking where each passage sits in the document. Faint ticks mark
+ * marking where each passage sits in the document, and the sentences the
+ * answer drew from highlighted inside each passage. Faint ticks mark
  * passages cited by other answers. Passage numbers are the sources'
  * original indices so they match the inline [Source N] pills in the answer.
+ * In all-documents mode the spine (a single document's geography) gives way
+ * to a per-passage document label.
  */
 
 import type { Exchange } from "@/app/page";
@@ -21,6 +24,24 @@ function matchLabel(score: number): string {
 
 function pct(score: number): number {
   return Math.round(Math.max(0, Math.min(1, score)) * 100);
+}
+
+/** Passage text with the answer-supporting sentences marked. */
+function Highlighted({ text, spans }: { text: string; spans: number[][] }) {
+  if (!spans.length) return <>{text}</>;
+  const nodes: React.ReactNode[] = [];
+  let last = 0;
+  for (const [start, end] of spans) {
+    if (start > last) nodes.push(text.slice(last, start));
+    nodes.push(
+      <mark key={start} className="rounded-[3px] bg-hl/60 px-px text-inherit">
+        {text.slice(start, end)}
+      </mark>,
+    );
+    last = end;
+  }
+  nodes.push(text.slice(last));
+  return <>{nodes}</>;
 }
 
 function Spine({
@@ -87,6 +108,8 @@ function Spine({
 function Passage({
   s,
   n,
+  spans,
+  allDocs,
   numChunks,
   active,
   hot,
@@ -95,6 +118,8 @@ function Passage({
 }: {
   s: SourceChunk;
   n: number;
+  spans: number[][];
+  allDocs: boolean;
   numChunks: number;
   active: boolean;
   hot: boolean;
@@ -122,8 +147,19 @@ function Passage({
         >
           {n + 1}
         </span>
-        <span>
-          Passage {s.chunk_index + 1} of {Math.max(numChunks, 1)}
+        <span className="min-w-0 truncate">
+          {allDocs ? (
+            // Cross-document: where the passage came from beats where it
+            // sits — "of N" would mix counts from different documents.
+            <>
+              <span className="text-mute">{s.filename ?? "document"}</span>
+              {" · "}Passage {s.chunk_index + 1}
+            </>
+          ) : (
+            <>
+              Passage {s.chunk_index + 1} of {Math.max(numChunks, 1)}
+            </>
+          )}
           {s.page != null && <span className="text-mute"> · Page {s.page}</span>}
         </span>
         {s.score != null ? (
@@ -140,13 +176,17 @@ function Passage({
           <span className="ml-auto font-normal">In reading order</span>
         )}
       </div>
-      <span className={active ? "" : "line-clamp-2"}>{s.text}</span>
+      <span className={active ? "" : "line-clamp-2"}>
+        <Highlighted text={s.text} spans={spans} />
+      </span>
     </div>
   );
 }
 
 interface SourceListProps {
   current: Exchange | null;
+  /** True when the answers search every document; hides the spine. */
+  allDocs: boolean;
   numChunks: number;
   selSrc: number;
   hot: number;
@@ -159,6 +199,7 @@ interface SourceListProps {
 
 export default function SourceList({
   current,
+  allDocs,
   numChunks,
   selSrc,
   hot,
@@ -200,21 +241,25 @@ export default function SourceList({
 
       {current && visible.length > 0 ? (
         <div className="flex flex-1 gap-3.5 overflow-y-auto overscroll-contain pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-4 pr-4 pt-6 lg:gap-[18px] lg:py-8 lg:pl-5 lg:pr-6">
-          <Spine
-            items={visible}
-            ghosts={ghosts}
-            numChunks={numChunks}
-            activeIdx={selSrc}
-            hotIdx={hot}
-            onPick={onPick}
-            onHover={onHover}
-          />
+          {!allDocs && (
+            <Spine
+              items={visible}
+              ghosts={ghosts}
+              numChunks={numChunks}
+              activeIdx={selSrc}
+              hotIdx={hot}
+              onPick={onPick}
+              onHover={onHover}
+            />
+          )}
           <div className="flex min-w-0 flex-1 flex-col gap-[11px]">
             {visible.map(({ source, n }) => (
               <Passage
                 key={n}
                 s={source}
                 n={n}
+                spans={current.response.highlights[n] ?? []}
+                allDocs={allDocs}
                 numChunks={numChunks}
                 active={n === selSrc}
                 hot={n === hot}
@@ -225,7 +270,11 @@ export default function SourceList({
             <p className="mx-0.5 mt-1 text-[11.5px] leading-relaxed text-faint">
               {current.response.mode === "summary"
                 ? "For summaries, these are the document's passages in reading order — not similarity matches."
-                : "These are the passages the answer cited. The dots on the line show where each one sits in your document."}
+                : allDocs
+                  ? "These are the passages the answer cited, labeled with the document each one came from."
+                  : "These are the passages the answer cited. The dots on the line show where each one sits in your document."}
+              {current.response.highlights.some((spans) => spans.length > 0) &&
+                " Highlighted lines are the ones the answer drew from."}
             </p>
           </div>
         </div>

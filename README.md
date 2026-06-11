@@ -17,9 +17,12 @@ things like *"Can I have a dog?"* or *"What happens if I break the lease early?"
 
 ![DocChat demo](docs/demo.gif)
 
-*Sample lease → streamed answer with a clickable inline citation → one-click
-summary read in document order. Still frame: [docs/screenshot.png](docs/screenshot.png)
-(recorded with [scripts/record-demo.mjs](scripts/record-demo.mjs)).*
+*Sample lease → streamed answer with a clickable inline citation and the
+supporting lines highlighted in the passage → one-click summary → a second
+document uploaded → one question asked across both documents, each cited
+passage labeled with its source file. Still frame:
+[docs/screenshot.png](docs/screenshot.png) (recorded with
+[scripts/record-demo.mjs](scripts/record-demo.mjs)).*
 
 ## Features
 
@@ -36,6 +39,13 @@ summary read in document order. Still frame: [docs/screenshot.png](docs/screensh
   `[Source N]` mentions inside the answer are clickable too; click one to see
   the exact passage, its match strength, and a **document spine** marking
   where it sits in the file
+- **Answer-span highlighting** — inside each cited passage, the exact
+  sentences the answer drew from are highlighted. Computed server-side by
+  lexically aligning answer sentences with passage sentences: deterministic
+  and free (no second LLM call)
+- **Ask across all documents** — one click switches the chat from a single
+  file to the whole shelf; retrieval spans every ingested document and each
+  cited passage is labeled with the file it came from
 - **Pluggable LLM**: defaults to Groq (free tier); switch to Claude or GPT-4o
   with one config change
 - Clean **FastAPI** backend (routers / services / models) and a
@@ -102,7 +112,7 @@ DocChat/
 │   │   ├── main.py          # app factory, CORS, router wiring, /health
 │   │   ├── config.py        # all settings via env vars (LLM switch lives here)
 │   │   ├── routers/         # documents.py, query.py
-│   │   ├── services/        # chunking, embeddings, vector_store, rag
+│   │   ├── services/        # chunking, embeddings, vector_store, rag, highlighting
 │   │   ├── llm/             # base + groq/anthropic/openai providers + factory
 │   │   └── models/          # pydantic request/response schemas
 │   ├── tests/               # pytest suite (TestClient based)

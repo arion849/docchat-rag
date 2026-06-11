@@ -69,6 +69,36 @@ question ──▶ embed ──▶ vector_store.query_chunks(top_k, document_id?
   answers truncated). Retrieval still embeds the raw question only — a
   deliberate simplification; query condensation via the LLM would cost an
   extra call per question.
+- **Cross-document questions**: `document_id` is optional — without it,
+  retrieval searches every ingested document. In that case each context
+  block is labeled with its filename (`[Source 1] (from lease.pdf)`) so the
+  model can say where a fact came from, and the response's `SourceChunk`s
+  carry `filename` so the UI can label each passage. The frontend exposes
+  this as "Ask across all documents" on the landing shelf; the verification
+  panel then trades the document spine (which is single-document geography)
+  for per-passage document labels.
+
+### Answer-span highlighting (`services/highlighting.py`)
+
+Once an answer is complete, the backend marks which sentences inside each
+cited passage actually back it, and the verification panel highlights them —
+the user reads two highlighted lines instead of re-scanning an 800-character
+chunk. The response's `highlights` field (and the SSE `done` event) carries
+`(start, end)` character spans per source, parallel to `sources`.
+
+Matching is purely lexical, by design: grounded answers reuse the document's
+own wording, so content-word overlap between answer sentences and passage
+sentences separates support from topic-adjacency well. For each answer
+sentence (scoped to the sources its `[Source N]` markers name; unmarked
+sentences are checked against all cited sources), a passage sentence is
+highlighted when the weighted overlap covers ≥ 60% of either side's content
+words — answer-side coverage catches restatement, passage-side coverage
+catches a long answer sentence that absorbed a short passage line. Numbers
+weigh double (a matching "$75" is strong evidence), inflection drift is
+tolerated via shared stems ("incurs"/"incurred"), and adjacent spans merge.
+An LLM-based "quote your evidence" pass would handle paraphrase better, but
+costs a second call per question and can hallucinate quotes; the lexical
+approach is free, deterministic, and unit-testable.
 
 ## 3. The LLM abstraction
 
@@ -107,6 +137,8 @@ never hardcoded.
 - Token-aware / recursive chunking
 - Re-ranking retrieved chunks before generation
 - Auth + per-user collections for a multi-tenant version
+- Embedding-based highlight matching (handles paraphrase the lexical
+  alignment misses)
 
 ## 7. Deployment
 
