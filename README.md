@@ -118,6 +118,7 @@ DocChat/
 │   │   ├── llm/             # base + groq/anthropic/openai providers + factory
 │   │   └── models/          # pydantic request/response schemas
 │   ├── tests/               # pytest suite (TestClient based)
+│   ├── evals/               # labelled questions + retrieval/answer scoring
 │   ├── requirements.txt     # pinned dependencies
 │   └── .env.example
 ├── frontend/                # Next.js + Tailwind UI
@@ -128,6 +129,50 @@ DocChat/
 ├── docs/
 │   └── ARCHITECTURE.md      # deeper design notes & decisions
 └── .github/workflows/ci.yml # runs backend tests on push/PR
+```
+
+## Evaluation
+
+[`backend/evals`](backend/evals) holds 46 labelled questions about two
+fictional documents (the sample lease and an employee handbook): direct
+questions, paraphrases, questions that need two passages, follow-ups, and 10
+that the documents don't answer.
+
+**Retrieval** is scored through the app's own search code on every pull
+request, and CI fails if it gets worse. A question counts as a hit only when
+all the evidence it needs is in the top results. The app sends the top 3 to
+the LLM, so Hit@3 is the number that matters most.
+
+| Search scope | Questions | Hit@1 | Hit@3 | Hit@5 | MRR |
+|---|---|---|---|---|---|
+| One document | 36 | 61% | 81% | 92% | 0.74 |
+| All documents | 36 | 56% | 81% | 83% | 0.70 |
+
+| Hit@3 by question type | Direct | Paraphrase | Two passages | Follow-up |
+|---|---|---|---|---|
+| Both scopes | 13/13 | 10/14 | 4/4 | 2/5 |
+
+What this shows:
+
+- Follow-ups are the weakest spot. Only the latest question is embedded, so
+  *"And how much is that?"* is searched without its subject.
+- Paraphrases miss when the wording differs: *"Can I paint the walls?"* ranks
+  the clause about "alterations" 8th.
+- The match score can't tell when to say "I don't know". Unanswerable
+  questions score up to 0.56, and answerable ones start at 0.16.
+
+The set is small and hand-written, so one question moves a score by about 3
+points. Use it to compare versions, not as a general accuracy claim.
+
+**Answers** from the real LLM are scored for correct facts, for citations that
+point at the evidence, and for admitting when the document has no answer. This
+needs an API key and hasn't been run yet.
+
+```bash
+cd backend
+python -m evals.run retrieval                    # no API key needed
+python -m evals.run retrieval --update-baseline  # after an intended change
+python -m evals.run answers                      # 46 LLM calls, about 10 minutes
 ```
 
 ## Setup

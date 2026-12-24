@@ -127,6 +127,20 @@ def _resolve_mode(payload: QueryRequest) -> Literal["qa", "summary"]:
     return "summary" if wants_summary else "qa"
 
 
+def search(
+    payload: QueryRequest, owner: str, top_k: int = settings.top_k
+) -> list[dict]:
+    """Rank stored chunks against a question.
+
+    The evaluation suite (evals/) scores this function, so any change to how
+    passages are found belongs here.
+    """
+    question_embedding = embeddings.embed_texts([payload.question])[0]
+    return vector_store.query_chunks(
+        question_embedding, owner, top_k=top_k, document_id=payload.document_id
+    )
+
+
 def _retrieve(
     payload: QueryRequest, owner: str, mode: Literal["qa", "summary"]
 ) -> list[SourceChunk]:
@@ -136,10 +150,7 @@ def _retrieve(
             payload.document_id, owner, settings.summary_context_chars
         )
     else:
-        question_embedding = embeddings.embed_texts([payload.question])[0]
-        hits = vector_store.query_chunks(
-            question_embedding, owner, document_id=payload.document_id
-        )
+        hits = search(payload, owner)
     if payload.document_id is not None and not hits:
         raise DocumentNotFoundError(payload.document_id)
     return [SourceChunk(**hit) for hit in hits]
