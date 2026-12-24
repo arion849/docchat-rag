@@ -9,6 +9,15 @@ from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
 
 
+def is_quota_error(exc: Exception) -> bool:
+    """True when a provider rejected the call for rate or quota limits.
+
+    The Groq, Anthropic, and OpenAI SDKs all expose `status_code`, so callers
+    don't need to import any of them.
+    """
+    return getattr(exc, "status_code", None) == 429
+
+
 @runtime_checkable
 class LLMProvider(Protocol):
     """Minimal chat-completion contract."""

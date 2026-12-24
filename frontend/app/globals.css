@@ -58,9 +58,26 @@ body {
   }
 }
 
+/* Answer Markdown: undo Tailwind's list reset, keep paragraphs tight */
+.dc-answer > * + * {
+  margin-top: 0.6em;
+}
+
+.dc-answer ul {
+  list-style: disc;
+  padding-left: 1.25em;
+}
+
+.dc-answer ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+
 /* Blinking caret at the end of a streaming answer.
    CSS (not motion) so the blink stays off React's per-delta render path. */
-.dc-caret {
+.dc-streaming > :last-child:not(ul):not(ol)::after,
+.dc-streaming > :last-child > li:last-child::after {
+  content: "";
   display: inline-block;
   width: 2px;
   height: 1em;
@@ -73,22 +90,6 @@ body {
 @keyframes dc-blink-caret {
   50% {
     opacity: 0;
-  }
-}
-
-/* Pop-in for inline citation pills as they appear in streaming text */
-.dc-pop {
-  animation: dc-pop 0.18s ease-out;
-}
-
-@keyframes dc-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -109,9 +110,9 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .dc-fade,
-  .dc-pop,
   .dc-breathe,
-  .dc-caret {
+  .dc-streaming > :last-child:not(ul):not(ol)::after,
+  .dc-streaming > :last-child > li:last-child::after {
     animation: none;
   }
 }

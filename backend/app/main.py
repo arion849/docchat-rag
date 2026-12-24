@@ -5,14 +5,45 @@ Wires together configuration, CORS, and routers. Run locally with:
     uvicorn app.main:app --reload --port 8000
 """
 
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.config import settings
-from app.rate_limit import limiter
+from app.rate_limit import limiter, rate_limit_handler
 from app.routers import documents, query
+from app.services import vector_store
+
+logger = logging.getLogger(__name__)
+
+PURGE_INTERVAL_SECONDS = 3600
+
+
+async def _purge_expired_forever() -> None:
+    """Delete expired uploads at startup and then hourly."""
+    while True:
+        try:
+            deleted = await run_in_threadpool(vector_store.purge_expired)
+            if deleted:
+                logger.info("Purged %d expired chunks", deleted)
+        except Exception:
+            logger.exception("Purging expired documents failed")
+        await asyncio.sleep(PURGE_INTERVAL_SECONDS)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(_purge_expired_forever())
+    yield
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
 
 
 def create_app() -> FastAPI:
@@ -21,11 +52,12 @@ def create_app() -> FastAPI:
         title="DocChat API",
         version="0.1.0",
         description="Upload a document and ask it questions (RAG).",
+        lifespan=lifespan,
     )
 
     # Per-IP rate limiting; /health stays undecorated so probes are unlimited.
     app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+    app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
     # CORS: exact origins from config, plus an optional regex so Vercel
     # per-deployment preview URLs work without enumerating them.

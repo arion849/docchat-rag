@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     llm_provider: Literal["groq", "anthropic", "openai"] = "groq"
 
     # Per-provider model names. Defaults chosen to be free / low cost.
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     anthropic_model: str = "claude-sonnet-4-5"
     openai_model: str = "gpt-4o"
 
@@ -42,8 +42,13 @@ class Settings(BaseSettings):
     chunk_size: int = 800        # characters per chunk
     chunk_overlap: int = 120     # characters of overlap between chunks
     top_k: int = 3               # source chunks returned per query
-    # Character budget for summary mode (document read in order, ~6k tokens).
-    summary_context_chars: int = 24000
+    # Character budget for summary mode (~4k tokens). Groq's free tier allows
+    # 8k tokens/min, which has to cover the prompt and the answer. Longer
+    # documents are sampled evenly from start to end.
+    summary_context_chars: int = 16000
+    # ONNX pads and allocates per batch: 32 peaks around 750MB of RAM, 4 stays
+    # under 300MB at the same speed. Memory is what the host bills for.
+    embedding_batch_size: int = 4
 
     # --- Server / CORS -----------------------------------------------------
     cors_origins: list[str] = ["http://localhost:3000"]
@@ -51,10 +56,19 @@ class Settings(BaseSettings):
     # per-deployment preview URLs: ^https://myapp-[a-z0-9]+-team\.vercel\.app$
     cors_origin_regex: str | None = None
     max_upload_mb: int = 10
+    # Embedding is CPU-bound; this caps one upload at roughly 300 pages.
+    max_chunks_per_document: int = 1500
+
+    # --- Privacy -------------------------------------------------------------
+    # Uploads are hidden after this long and deleted by an hourly sweep.
+    document_ttl_hours: int = 24
 
     # --- Rate limiting (per client IP, slowapi format) -----------------------
     rate_limit_enabled: bool = True
-    rate_limit_query: str = "10/minute"   # Groq free tier is ~30 req/min org-wide
+    # Header holding the real visitor IP, set by a trusted proxy (Railway:
+    # "x-real-ip"). None = use the socket address.
+    client_ip_header: str | None = None
+    rate_limit_query: str = "10/minute"   # protects the shared LLM quota
     rate_limit_upload: str = "5/minute"   # uploads are CPU-bound (embedding)
 
     @property

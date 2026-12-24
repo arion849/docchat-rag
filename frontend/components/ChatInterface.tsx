@@ -111,7 +111,7 @@ export default function ChatInterface({
               <h2 className="mb-1.5 text-xl font-bold tracking-tight">
                 {allDocs
                   ? `Read — ${doc.numChunks} passages across ${doc.numDocs} documents.`
-                  : `Read — ${doc.numChunks} passages ready.`}
+                  : `Read — ${doc.numChunks} ${doc.numChunks === 1 ? "passage" : "passages"} ready.`}
               </h2>
               <p className="text-[13.5px] text-mute">
                 {allDocs
@@ -125,6 +125,7 @@ export default function ChatInterface({
             <MessageBubble
               key={i}
               exchange={exchange}
+              numChunks={doc.numChunks}
               streaming={streaming && i === exchanges.length - 1}
               selected={selEx === i}
               selSrc={selSrc}
@@ -157,7 +158,7 @@ export default function ChatInterface({
           )}
 
           {error && (
-            <p className="self-start text-[12.5px] text-red-700">{error}</p>
+            <p role="alert" className="self-start text-[12.5px] text-red-700">{error}</p>
           )}
         </div>
       </div>
@@ -199,6 +200,8 @@ export default function ChatInterface({
                   ? "Ask across all your documents…"
                   : "Ask your document anything…"
               }
+              aria-label="Your question"
+              maxLength={2000}
               className="flex-1 border-none bg-transparent text-base text-ink outline-none placeholder:text-faint sm:text-sm"
             />
             <motion.button

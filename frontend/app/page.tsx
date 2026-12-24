@@ -74,7 +74,15 @@ export default function Home() {
   const [savedDocs, setSavedDocs] = useState<DocumentInfo[]>([]);
 
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  // The in-flight answer, so leaving a chat stops it from writing into the next.
+  const activeQuery = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      timers.current.forEach(clearTimeout);
+      activeQuery.current?.abort();
+    },
+    [],
+  );
 
   useEffect(() => {
     if (phase !== "empty") return;
@@ -173,10 +181,13 @@ export default function Home() {
     setQueryError("");
     setPending(question);
     // Prior turns let the backend resolve follow-ups ("what about cats?").
-    const history = exchanges.map((e) => ({
-      question: e.question,
-      answer: e.response.answer,
-    }));
+    // The backend uses the last few; failed exchanges have no answer to send.
+    const history = exchanges
+      .filter((e) => e.response.answer)
+      .slice(-4)
+      .map((e) => ({ question: e.question, answer: e.response.answer }));
+    const controller = new AbortController();
+    activeQuery.current = controller;
     const index = exchanges.length;
     try {
       await askQuestionStream(
@@ -234,16 +245,22 @@ export default function Home() {
           },
         },
         mode,
+        controller.signal,
       );
     } catch (err) {
+      if (controller.signal.aborted) return;
       setQueryError(err instanceof Error ? err.message : "Query failed.");
     } finally {
-      setPending(null);
-      setStreaming(false);
+      // An aborted query no longer owns this state — a new chat might.
+      if (!controller.signal.aborted) {
+        setPending(null);
+        setStreaming(false);
+      }
     }
   }
 
   function reset() {
+    activeQuery.current?.abort();
     timers.current.forEach(clearTimeout);
     timers.current = [];
     setPhase("empty");

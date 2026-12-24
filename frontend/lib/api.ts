@@ -3,6 +3,8 @@
  * Base URL comes from NEXT_PUBLIC_API_BASE_URL (see .env.local.example).
  */
 
+import { sessionId } from "@/lib/session";
+
 /** Ensure the base URL has a scheme (a bare host would be fetched as a relative path). */
 function normalizeBaseUrl(raw: string): string {
   const url = raw.trim().replace(/\/+$/, "");
@@ -12,6 +14,14 @@ function normalizeBaseUrl(raw: string): string {
 const BASE_URL = normalizeBaseUrl(
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000",
 );
+
+/** fetch() against the backend, identified as this visitor's session. */
+function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${BASE_URL}${path}`, {
+    ...init,
+    headers: { ...init.headers, "X-Session-Id": sessionId() },
+  });
+}
 
 /** "auto" lets the backend detect summary-style questions itself. */
 export type QueryMode = "auto" | "summary";
@@ -54,6 +64,8 @@ export interface DocumentInfo {
   document_id: string;
   filename: string;
   num_chunks: number;
+  /** The shared built-in sample, which visitors can't delete. */
+  is_sample: boolean;
 }
 
 /**
@@ -87,7 +99,7 @@ async function errorMessage(res: Response): Promise<string> {
 export async function uploadDocument(file: File): Promise<UploadResponse> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${BASE_URL}/documents/upload`, {
+  const res = await apiFetch("/documents/upload", {
     method: "POST",
     body: form,
   });
@@ -97,40 +109,24 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
 
 /** Ingest the server's built-in sample document (idempotent). */
 export async function loadSampleDocument(): Promise<UploadResponse> {
-  const res = await fetch(`${BASE_URL}/documents/sample`, { method: "POST" });
+  const res = await apiFetch("/documents/sample", { method: "POST" });
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
 }
 
 /** List the ingested documents, newest first. */
 export async function listDocuments(): Promise<DocumentInfo[]> {
-  const res = await fetch(`${BASE_URL}/documents`);
+  const res = await apiFetch("/documents");
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
 }
 
 /** Delete a document and all of its passages. */
 export async function deleteDocument(documentId: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}/documents/${documentId}`, {
+  const res = await apiFetch(`/documents/${documentId}`, {
     method: "DELETE",
   });
   if (!res.ok) throw new Error(await errorMessage(res));
-}
-
-/** Ask a question against an ingested document, with prior turns for follow-ups. */
-export async function askQuestion(
-  question: string,
-  documentId: string | null,
-  history: ChatTurn[] = [],
-  mode: QueryMode = "auto",
-): Promise<QueryResponse> {
-  const res = await fetch(`${BASE_URL}/query`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, document_id: documentId, history, mode }),
-  });
-  if (!res.ok) throw new Error(await errorMessage(res));
-  return res.json();
 }
 
 export interface StreamHandlers {
@@ -149,14 +145,14 @@ export interface StreamHandlers {
   onDone?: (cited: number[], highlights: number[][][]) => void;
 }
 
-function dispatchSseBlock(block: string, handlers: StreamHandlers): void {
+function dispatchSseBlock(block: string, handlers: StreamHandlers): string {
   let event = "";
   let data = "";
   for (const line of block.split("\n")) {
     if (line.startsWith("event: ")) event = line.slice(7);
     else if (line.startsWith("data: ")) data = line.slice(6);
   }
-  if (!event || !data) return;
+  if (!event || !data) return "";
   const parsed = JSON.parse(data);
   if (event === "sources")
     handlers.onSources(parsed.sources, parsed.model, parsed.mode ?? "qa");
@@ -164,29 +160,34 @@ function dispatchSseBlock(block: string, handlers: StreamHandlers): void {
   else if (event === "done")
     handlers.onDone?.(parsed.cited ?? [], parsed.highlights ?? []);
   else if (event === "error") throw new Error(parsed.detail);
+  return event;
 }
 
 /**
  * Ask a question and stream the answer over SSE (POST /query/stream).
- * Resolves when the stream ends; rejects on HTTP or in-stream errors.
+ * Resolves when the answer is complete; rejects on HTTP or in-stream errors,
+ * if the connection drops early, or when `signal` aborts.
  */
 export async function askQuestionStream(
   question: string,
   documentId: string | null,
   history: ChatTurn[],
   handlers: StreamHandlers,
-  mode: QueryMode = "auto",
+  mode: QueryMode,
+  signal: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`${BASE_URL}/query/stream`, {
+  const res = await apiFetch("/query/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, document_id: documentId, history, mode }),
+    signal,
   });
   if (!res.ok || !res.body) throw new Error(await errorMessage(res));
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let finished = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -197,7 +198,9 @@ export async function askQuestionStream(
     while ((sep = buffer.indexOf("\n\n")) !== -1) {
       const block = buffer.slice(0, sep);
       buffer = buffer.slice(sep + 2);
-      dispatchSseBlock(block, handlers);
+      if (signal.aborted) return;
+      if (dispatchSseBlock(block, handlers) === "done") finished = true;
     }
   }
+  if (!finished) throw new Error("The connection dropped before the answer finished.");
 }

@@ -60,7 +60,7 @@ def _patch_qa(monkeypatch, reply: str = "A mocked grounded answer.") -> None:
     monkeypatch.setattr(
         vector_store,
         "query_chunks",
-        lambda emb, top_k=3, document_id=None: FAKE_HITS,
+        lambda emb, owner, top_k=3, document_id=None: FAKE_HITS,
     )
     monkeypatch.setattr(rag, "get_llm", lambda: FakeLLM(reply))
 
@@ -117,7 +117,7 @@ def test_summary_mode_reads_document_in_order(client, monkeypatch):
     ]
     requested: dict = {}
 
-    def fake_get_document_chunks(document_id, max_chars):
+    def fake_get_document_chunks(document_id, owner, max_chars):
         requested["document_id"] = document_id
         return ordered
 
@@ -143,7 +143,9 @@ def test_summary_mode_reads_document_in_order(client, monkeypatch):
 def test_explicit_summary_mode(client, monkeypatch):
     """mode=summary forces ordered reading even for non-summary wording."""
     monkeypatch.setattr(
-        vector_store, "get_document_chunks", lambda document_id, max_chars: []
+        vector_store,
+        "get_document_chunks",
+        lambda document_id, owner, max_chars: FAKE_HITS,
     )
     monkeypatch.setattr(rag, "get_llm", lambda: FakeLLM("I don't know."))
 
@@ -202,7 +204,7 @@ def test_query_stream_reports_llm_failure_as_error_event(client, monkeypatch):
         embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
     )
     monkeypatch.setattr(
-        vector_store, "query_chunks", lambda emb, top_k=3, document_id=None: []
+        vector_store, "query_chunks", lambda emb, owner, top_k=3, document_id=None: []
     )
     monkeypatch.setattr(rag, "get_llm", lambda: ExplodingLLM())
 
@@ -304,7 +306,7 @@ def test_query_accepts_history(client, monkeypatch):
         embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
     )
     monkeypatch.setattr(
-        vector_store, "query_chunks", lambda emb, top_k=3, document_id=None: []
+        vector_store, "query_chunks", lambda emb, owner, top_k=3, document_id=None: []
     )
     monkeypatch.setattr(rag, "get_llm", lambda: CapturingLLM())
 
@@ -332,3 +334,48 @@ def test_extract_citations_drops_invalid_numbers():
 
 def test_extract_citations_without_markers():
     assert rag.extract_citations("Plain answer.", 3) == []
+
+
+def test_query_unknown_document_returns_404(client, monkeypatch):
+    """An expired or foreign document must not reach the LLM."""
+    _patch_qa(monkeypatch)
+    monkeypatch.setattr(
+        vector_store, "query_chunks", lambda emb, owner, top_k=3, document_id=None: []
+    )
+    payload = {"question": "Hi?", "document_id": "gone"}
+
+    resp = client.post("/query", json=payload)
+    assert resp.status_code == 404
+
+    events = parse_sse(client.post("/query/stream", json=payload).text)
+    assert [event for event, _ in events] == ["error"]
+    assert "no longer available" in events[0][1]["detail"]
+
+
+def test_provider_quota_error_is_explained(client, monkeypatch):
+    """A 429 from the LLM provider becomes a clear message, not a 500."""
+
+    class QuotaError(Exception):
+        status_code = 429
+
+    class ExhaustedLLM(FakeLLM):
+        def complete(self, system_prompt, user_prompt):
+            raise QuotaError
+
+        def complete_stream(self, system_prompt, user_prompt):
+            raise QuotaError
+            yield  # pragma: no cover - makes this a generator
+
+    _patch_qa(monkeypatch)
+    monkeypatch.setattr(rag, "get_llm", lambda: ExhaustedLLM())
+
+    resp = client.post("/query", json={"question": "Hi?"})
+    assert resp.status_code == 503
+    assert "free AI limit" in resp.json()["detail"]
+
+    events = parse_sse(client.post("/query/stream", json={"question": "Hi?"}).text)
+    assert "free AI limit" in events[-1][1]["detail"]
+
+
+def test_query_rejects_oversized_input(client):
+    assert client.post("/query", json={"question": "x" * 2001}).status_code == 422

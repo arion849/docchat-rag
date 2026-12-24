@@ -10,52 +10,13 @@
 
 import { motion } from "motion/react";
 import type { Exchange } from "@/app/page";
+import AnswerText from "@/components/AnswerText";
 import { visibleSources } from "@/lib/api";
 import { answerIn, popIn, spring } from "@/lib/motion";
 
-const CITATION = /\[Source (\d+)\]/g;
-
-/** Answer text with "[Source N]" mentions replaced by clickable pills. */
-function AnswerText({
-  answer,
-  numSources,
-  onCite,
-  onHover,
-}: {
-  answer: string;
-  numSources: number;
-  onCite: (n: number) => void;
-  onHover: (n: number) => void;
-}) {
-  const nodes: React.ReactNode[] = [];
-  let last = 0;
-  for (const match of answer.matchAll(CITATION)) {
-    const n = parseInt(match[1], 10) - 1;
-    if (n < 0 || n >= numSources) continue; // leave stray refs as plain text
-    if (match.index > last) nodes.push(answer.slice(last, match.index));
-    nodes.push(
-      <button
-        key={`${match.index}-${n}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onCite(n);
-        }}
-        onMouseEnter={() => onHover(n)}
-        onMouseLeave={() => onHover(-1)}
-        title={`Show passage ${n + 1}`}
-        className="dc-pop mx-px inline-flex h-[17px] w-[17px] -translate-y-px items-center justify-center rounded-full border-[1.5px] border-tick bg-[#faf7f1] align-middle text-[10px] font-bold leading-none text-ink transition-all hover:scale-110 hover:border-ink hover:bg-hl"
-      >
-        {n + 1}
-      </button>,
-    );
-    last = match.index + match[0].length;
-  }
-  nodes.push(answer.slice(last));
-  return <>{nodes}</>;
-}
-
 interface MessageBubbleProps {
   exchange: Exchange;
+  numChunks: number;
   /** True while this exchange's answer is still arriving over SSE. */
   streaming: boolean;
   selected: boolean;
@@ -105,6 +66,7 @@ function Pill({
 
 export default function MessageBubble({
   exchange,
+  numChunks,
   streaming,
   selected,
   selSrc,
@@ -115,6 +77,10 @@ export default function MessageBubble({
 }: MessageBubbleProps) {
   const { question, response } = exchange;
   const visible = visibleSources(response);
+  // Long documents are sampled for summaries — say so rather than imply the
+  // whole text was read.
+  const sampled =
+    response.mode === "summary" && response.sources.length < numChunks;
   return (
     <>
       {/* No entrance: the pending bubble in ChatInterface already animated
@@ -133,16 +99,24 @@ export default function MessageBubble({
             : "border-line"
         }`}
       >
-        <p className="m-0 whitespace-pre-wrap text-[14.5px] leading-relaxed">
+        <div
+          data-testid="answer"
+          className={`dc-answer text-[14.5px] leading-relaxed ${streaming ? "dc-streaming" : ""}`}
+        >
           <AnswerText
             answer={response.answer}
             numSources={response.sources.length}
             onCite={onPickSource}
             onHover={onHoverSource}
           />
-          {streaming && <span aria-hidden className="dc-caret" />}
-        </p>
-        <div className="mt-3 flex min-h-7 items-center gap-2 lg:min-h-[22px] lg:gap-[7px]">
+        </div>
+        {sampled && !streaming && (
+          <p className="mt-2 text-[11.5px] text-mute">
+            Based on {response.sources.length} of {numChunks} passages, spread
+            across the document.
+          </p>
+        )}
+        <div className="mt-3 flex min-h-7 flex-wrap items-center gap-2 lg:min-h-[22px] lg:gap-[7px]">
           {!streaming && (
             <>
               <span className="dc-fade mr-0.5 text-[11.5px] text-mute">

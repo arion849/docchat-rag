@@ -7,7 +7,8 @@ def test_sample_returns_stable_id(client, monkeypatch):
     """First ingestion chunks + embeds the asset and returns the stable ID."""
     recorded: dict = {}
 
-    def fake_add_chunks(document_id, chunks, vectors, filename):
+    def fake_add_chunks(document_id, chunks, vectors, filename, owner):
+        recorded["owner"] = owner
         recorded["document_id"] = document_id
         recorded["num_chunks"] = len(chunks)
         recorded["filename"] = filename
@@ -26,15 +27,16 @@ def test_sample_returns_stable_id(client, monkeypatch):
     assert body["filename"] == "sample-lease.txt"
     assert body["num_chunks"] >= 1
     assert recorded["document_id"] == "sample"
+    assert recorded["owner"] == vector_store.PUBLIC_OWNER
     assert recorded["num_chunks"] == body["num_chunks"]
 
 
 def test_sample_is_idempotent(client, monkeypatch):
-    """If the sample is already stored with position metadata, nothing is re-embedded."""
+    """If the sample is already stored as public, nothing is re-embedded."""
     monkeypatch.setattr(
         vector_store,
         "first_chunk_metadata",
-        lambda doc_id: {"document_id": "sample", "chunk_index": 0, "start_char": 0},
+        lambda doc_id: {"document_id": "sample", "chunk_index": 0, "owner": "public"},
     )
     monkeypatch.setattr(vector_store, "document_chunk_count", lambda doc_id: 12)
 
@@ -54,7 +56,7 @@ def test_sample_is_idempotent(client, monkeypatch):
 
 
 def test_sample_reingests_legacy_data(client, monkeypatch):
-    """Chunks stored without position metadata are deleted and re-ingested."""
+    """A sample stored without an owner is deleted and re-ingested."""
     calls: dict = {}
 
     monkeypatch.setattr(
@@ -64,7 +66,7 @@ def test_sample_reingests_legacy_data(client, monkeypatch):
     )
     monkeypatch.setattr(
         vector_store,
-        "delete_document",
+        "delete_all_chunks",
         lambda doc_id: calls.setdefault("deleted", doc_id),
     )
     monkeypatch.setattr(
@@ -73,7 +75,7 @@ def test_sample_reingests_legacy_data(client, monkeypatch):
     monkeypatch.setattr(
         vector_store,
         "add_chunks",
-        lambda doc_id, chunks, vectors, filename: calls.setdefault(
+        lambda doc_id, chunks, vectors, filename, owner: calls.setdefault(
             "added", len(chunks)
         ),
     )
