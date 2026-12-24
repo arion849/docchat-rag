@@ -202,7 +202,7 @@ export default function UploadArea({
                         {d.filename}
                       </span>
                       <span className="ml-auto flex-shrink-0 text-[11.5px] text-faint">
-                        {d.num_chunks} passages
+                        {d.num_chunks} {d.num_chunks === 1 ? "passage" : "passages"}
                       </span>
                     </button>
                     {!d.is_sample && (

@@ -76,7 +76,7 @@ async function main() {
 
   console.log("→ sample lease");
   await page.getByText("Try a sample lease").click();
-  await page.getByText("passages ready").waitFor({ timeout: 30_000 });
+  await page.getByText(/passages? ready/).waitFor({ timeout: 30_000 });
   await sleep(1200);
 
   console.log("→ question");
@@ -105,7 +105,7 @@ async function main() {
   const insurancePath = join(OUT, "renters-insurance.txt");
   writeFileSync(insurancePath, INSURANCE_TXT);
   await page.locator('input[type="file"]').setInputFiles(insurancePath);
-  await page.getByText("passages ready").waitFor({ timeout: 30_000 });
+  await page.getByText(/passages? ready/).waitFor({ timeout: 30_000 });
   await sleep(1200);
 
   console.log("→ ask across all documents");

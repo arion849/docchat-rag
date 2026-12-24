@@ -152,7 +152,8 @@ export default function ChatInterface({
                 transition={{ ...spring.gentle, delay: 0.15 }}
                 className="self-start px-0.5 py-1 text-[13px] text-mute"
               >
-                Searching {doc.numChunks} passages <Dots />
+                Searching {doc.numChunks}{" "}
+                {doc.numChunks === 1 ? "passage" : "passages"} <Dots />
               </motion.div>
             </>
           )}
