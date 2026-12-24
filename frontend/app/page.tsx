@@ -310,7 +310,7 @@ export default function Home() {
                 <span className="h-[7px] w-[7px] rounded-full bg-leaf" />
                 <span className="max-w-[110px] truncate sm:max-w-[200px]">{doc.filename}</span>
                 <span className="hidden font-normal text-faint sm:inline">
-                  {doc.numChunks} passages
+                  {doc.numChunks} {doc.numChunks === 1 ? "passage" : "passages"}
                   {doc.numDocs != null && ` · ${doc.numDocs} documents`}
                 </span>
               </span>
