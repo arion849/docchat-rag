@@ -1,0 +1,399 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "results": [
+    {
+      "id": "lease-rent",
+      "type": "direct",
+      "question": "How much is the monthly rent?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "The monthly rent is $1,450 [Source 1]."
+    },
+    {
+      "id": "lease-late-fee",
+      "type": "direct",
+      "question": "What is the late fee?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "The late fee is $75 [Source 1]."
+    },
+    {
+      "id": "lease-deposit-return",
+      "type": "direct",
+      "question": "When do I get my security deposit back?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "The security deposit will be returned within twenty‑one (21) days after move‑out, after any lawful deductions are made and an itemized statement is provided[Source 1]."
+    },
+    {
+      "id": "lease-dog",
+      "type": "direct",
+      "question": "Can I have a dog?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Yes, you may have a dog provided it weighs under 50 pounds at maturity and is not a restricted breed such as Rottweiler, Doberman Pinscher, or any wolf hybrid[Source 1]."
+    },
+    {
+      "id": "lease-guests",
+      "type": "direct",
+      "question": "How long can a guest stay?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "A guest may stay up to fourteen (14) consecutive days, or a total of twenty‑one (21) days within any six‑month period without the landlord’s written consent[Source 1]."
+    },
+    {
+      "id": "lease-quiet-hours",
+      "type": "direct",
+      "question": "What are the quiet hours on weekdays?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Quiet hours on weekdays are from 10:00 PM to 7:00 AM. [Source 1]"
+    },
+    {
+      "id": "lease-second-car",
+      "type": "direct",
+      "question": "What does parking a second car cost?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Parking a second car costs $60 per month. [Source 1]"
+    },
+    {
+      "id": "lease-insurance",
+      "type": "direct",
+      "question": "How much renters insurance do I need?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "You need renters insurance with at least $100,000 in personal liability coverage[Source 1]."
+    },
+    {
+      "id": "lease-utilities",
+      "type": "direct",
+      "question": "Which utilities do I have to pay for?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "You must pay for electricity, internet, and cable; water, sewer, trash removal and pest control are provided by the landlord at no charge[Source 1]."
+    },
+    {
+      "id": "lease-break",
+      "type": "paraphrase",
+      "question": "What happens if I break the lease early?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "If you terminate the lease early you must give at least 60 days’ written notice and pay an early‑termination fee equal to two months’ rent ($2,900). The fee is waived only for active‑duty military transfers with official orders, and you remain responsible for all rent owed up to your move‑out date[Source 1]."
+    },
+    {
+      "id": "lease-paint",
+      "type": "paraphrase",
+      "question": "Can I paint the walls?",
+      "retrieved": false,
+      "correct": false,
+      "cited": false,
+      "answer": "I don’t know."
+    },
+    {
+      "id": "lease-landlord-visit",
+      "type": "paraphrase",
+      "question": "When can the landlord come in?",
+      "retrieved": false,
+      "correct": false,
+      "cited": false,
+      "answer": "I don’t know."
+    },
+    {
+      "id": "lease-moving-out",
+      "type": "paraphrase",
+      "question": "How much notice before moving out?",
+      "retrieved": false,
+      "correct": true,
+      "cited": false,
+      "answer": "Tenant must give at least sixty (60) days’ written notice before moving out[Source 1]."
+    },
+    {
+      "id": "lease-airbnb",
+      "type": "paraphrase",
+      "question": "Could I put the flat on Airbnb while I'm on holiday?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "No. Subletting or listing the unit on short‑term rental platforms such as Airbnb is prohibited without the landlord’s prior written consent, and doing so without approval would violate the lease [Source 2]."
+    },
+    {
+      "id": "lease-gas-smell",
+      "type": "paraphrase",
+      "question": "I can smell gas, who do I call?",
+      "retrieved": true,
+      "correct": true,
+      "cited": false,
+      "answer": "Report the gas odor to the 24‑hour emergency line at 555‑0142. [Source 3]"
+    },
+    {
+      "id": "lease-bbq",
+      "type": "paraphrase",
+      "question": "Is a barbecue on the balcony OK?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "No. Grilling is permitted only in the designated courtyard area, not on balconies[Source 1]."
+    },
+    {
+      "id": "lease-cash",
+      "type": "paraphrase",
+      "question": "Can I pay in cash?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "No. Cash payments are not accepted. [Source 1]"
+    },
+    {
+      "id": "lease-two-sections-pets-car",
+      "type": "multi",
+      "question": "What would I pay each month for a cat and a second car?",
+      "retrieved": true,
+      "correct": true,
+      "cited": false,
+      "answer": "You would pay $35 per month for the cat’s pet rent and $60 per month for a second parking space, for a total of $95 each month[Source 1]."
+    },
+    {
+      "id": "lease-two-sections-leaving",
+      "type": "multi",
+      "question": "What is the fee for leaving early, and when is my deposit returned?",
+      "retrieved": true,
+      "correct": true,
+      "cited": false,
+      "answer": "The early‑termination fee is two months’ rent, or $2,900, and the security deposit is returned within twenty‑one days after move‑out[Source 7][Source 2]"
+    },
+    {
+      "id": "lease-followup-pet-fee",
+      "type": "follow-up",
+      "question": "And how much is that?",
+      "retrieved": false,
+      "correct": false,
+      "cited": false,
+      "answer": "I don’t know."
+    },
+    {
+      "id": "lease-followup-weekend",
+      "type": "follow-up",
+      "question": "What about at the weekend?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Quiet hours on weekends are from 11:00 PM to 8:00 AM [Source 1]."
+    },
+    {
+      "id": "lease-followup-visitors",
+      "type": "follow-up",
+      "question": "Where should they park?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Guests should use the parking spaces marked “Visitor,” and may stay there for up to 48 hours. [Source 1]"
+    },
+    {
+      "id": "handbook-leave-days",
+      "type": "direct",
+      "question": "How many days of annual leave do employees get?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Employees receive twenty‑six (26) days of paid leave each year [Source 1]."
+    },
+    {
+      "id": "handbook-core-hours",
+      "type": "direct",
+      "question": "What are the core hours?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "The core hours are 10:00 AM to 3:00 PM, Monday through Thursday[Source 1]."
+    },
+    {
+      "id": "handbook-learning-budget",
+      "type": "direct",
+      "question": "How big is the learning budget?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "The yearly learning budget is $1,200 per employee. [Source 1]"
+    },
+    {
+      "id": "handbook-payday",
+      "type": "direct",
+      "question": "When are salaries paid?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Salaries are paid on the 25th of each month, or on the last working day before that date[Source 2]."
+    },
+    {
+      "id": "handbook-abroad",
+      "type": "paraphrase",
+      "question": "Could I spend a month working from Spain?",
+      "retrieved": true,
+      "correct": true,
+      "cited": false,
+      "answer": "Yes—you may work from another country for up to twenty (20) working days per year, but you must get clearance from the operations team first because of tax and insurance rules."
+    },
+    {
+      "id": "handbook-lost-laptop",
+      "type": "paraphrase",
+      "question": "I left my computer on the train, what now?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Report the loss to the IT desk immediately (within two hours) so they can wipe the device remotely. [Source 1]"
+    },
+    {
+      "id": "handbook-quit",
+      "type": "paraphrase",
+      "question": "How far ahead do I have to tell them I'm quitting?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "You must give eight weeks’ notice before your last day [Source 1]."
+    },
+    {
+      "id": "handbook-chatgpt",
+      "type": "paraphrase",
+      "question": "Am I allowed to use ChatGPT on client projects?",
+      "retrieved": false,
+      "correct": false,
+      "cited": false,
+      "answer": "I don't know."
+    },
+    {
+      "id": "handbook-new-dad",
+      "type": "paraphrase",
+      "question": "My partner is having a baby, how much time off do I get?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "You can take up to 52 weeks of parental leave, with the first 18 weeks paid in full. If you are the secondary caregiver, you are entitled to 6 weeks of fully‑paid leave to be taken within a year of the birth or adoption[Source 1]."
+    },
+    {
+      "id": "handbook-bring-dog",
+      "type": "paraphrase",
+      "question": "Which day can I bring my puppy to the office?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "You can bring your puppy on Wednesdays. [Source 1]"
+    },
+    {
+      "id": "handbook-two-chapters-new-starter",
+      "type": "multi",
+      "question": "How long is probation, and can new starters work from home straight away?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "Probation lasts three months [Source 1]. New starters spend their first four weeks in the studio, so they do not work from home right away [Source 2][Source 4]."
+    },
+    {
+      "id": "handbook-two-chapters-money",
+      "type": "multi",
+      "question": "What is the daily meal limit when travelling, and how much is the home office allowance?",
+      "retrieved": true,
+      "correct": true,
+      "cited": true,
+      "answer": "The meal limit while travelling is up to $55 per day [Source 1]. The home‑office allowance is a one‑time $400 payment after probation [Source 2]."
+    },
+    {
+      "id": "handbook-followup-carry-over",
+      "type": "follow-up",
+      "question": "Can I keep the ones I don't use?",
+      "retrieved": false,
+      "correct": false,
+      "cited": false,
+      "answer": "No—you cannot keep unused amounts; unspent budget does not roll over [Source 3]."
+    },
+    {
+      "id": "handbook-followup-half-pay",
+      "type": "follow-up",
+      "question": "And after that?",
+      "retrieved": false,
+      "correct": false,
+      "cited": false,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-capital",
+      "type": "unanswerable",
+      "question": "What's the capital of France?",
+      "correct": true,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-recipe",
+      "type": "unanswerable",
+      "question": "How do I make a sourdough starter?",
+      "correct": true,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-lease-wifi",
+      "type": "unanswerable",
+      "question": "What is the wifi password?",
+      "correct": true,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-lease-pool",
+      "type": "unanswerable",
+      "question": "What time does the swimming pool open?",
+      "correct": true,
+      "answer": "I don’t know."
+    },
+    {
+      "id": "none-lease-landlord-email",
+      "type": "unanswerable",
+      "question": "What is the landlord's email address?",
+      "correct": true,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-lease-bedrooms",
+      "type": "unanswerable",
+      "question": "How many bedrooms does the apartment have?",
+      "correct": true,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-lease-rent-increase",
+      "type": "unanswerable",
+      "question": "How much will the rent go up next year if I renew?",
+      "correct": true,
+      "answer": "I don’t know."
+    },
+    {
+      "id": "none-handbook-pension",
+      "type": "unanswerable",
+      "question": "What percentage does the company pay into my pension?",
+      "correct": true,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-handbook-bonus",
+      "type": "unanswerable",
+      "question": "How is the annual bonus calculated?",
+      "correct": true,
+      "answer": "I don't know."
+    },
+    {
+      "id": "none-handbook-gym",
+      "type": "unanswerable",
+      "question": "Is there a discounted gym membership?",
+      "correct": true,
+      "answer": "I don't know."
+    }
+  ]
+}

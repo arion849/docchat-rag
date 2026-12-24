@@ -118,6 +118,7 @@ DocChat/
 │   │   ├── llm/             # base + groq/anthropic/openai providers + factory
 │   │   └── models/          # pydantic request/response schemas
 │   ├── tests/               # pytest suite (TestClient based)
+│   ├── evals/               # labelled questions + retrieval/answer scoring
 │   ├── requirements.txt     # pinned dependencies
 │   └── .env.example
 ├── frontend/                # Next.js + Tailwind UI
@@ -128,6 +129,65 @@ DocChat/
 ├── docs/
 │   └── ARCHITECTURE.md      # deeper design notes & decisions
 └── .github/workflows/ci.yml # runs backend tests on push/PR
+```
+
+## Evaluation
+
+[`backend/evals`](backend/evals) holds 46 labelled questions about two
+fictional documents (the sample lease and an employee handbook): direct
+questions, paraphrases, questions that need two passages, follow-ups, and 10
+that the documents don't answer.
+
+**Retrieval** is scored through the app's own search code on every pull
+request, and CI fails if it gets worse. A question counts as a hit only when
+all the evidence it needs is in the top results. The app sends the top 3 to
+the LLM, so Hit@3 is the number that matters most.
+
+| Search scope | Questions | Hit@1 | Hit@3 | Hit@5 | MRR |
+|---|---|---|---|---|---|
+| One document | 36 | 61% | 81% | 92% | 0.74 |
+| All documents | 36 | 56% | 81% | 83% | 0.70 |
+
+| Hit@3 by question type | Direct | Paraphrase | Two passages | Follow-up |
+|---|---|---|---|---|
+| Both scopes | 13/13 | 10/14 | 4/4 | 2/5 |
+
+What this shows:
+
+- Follow-ups are the weakest spot. Only the latest question is embedded, so
+  *"And how much is that?"* is searched without its subject.
+- Paraphrases miss when the wording differs: *"Can I paint the walls?"* ranks
+  the clause about "alterations" 8th.
+- The match score can't tell when to say "I don't know". Unanswerable
+  questions score up to 0.56, and answerable ones start at 0.16.
+
+The set is small and hand-written, so one question moves a score by about 3
+points. Use it to compare versions, not as a general accuracy claim.
+
+**Answers** come from the real LLM (gpt-oss-120b on Groq, one run, one
+document at a time). Scoring is rule-based: expected facts, cited passages and
+"I don't know".
+
+| Measure | Result |
+|---|---|
+| Correct when retrieval found the evidence | 29/29 |
+| Cited passages contain the evidence, when it was found | 25/29 |
+| Says "I don't know" when the document has no answer | 10/10 |
+| Correct overall | 30/36 |
+
+All six wrong answers happened because retrieval missed the passage. Five of
+them said "I don't know"; one follow-up (*"Can I keep the ones I don't use?"*)
+confidently answered about the wrong topic. One answer counted as correct,
+*"How much notice before moving out?"*, gave the right number from a different
+clause. The four citation misses were a missing citation, a wrong passage, a
+source number that doesn't exist, and one of two passages left uncited. Every
+answer is in [`answers.json`](backend/evals/answers.json).
+
+```bash
+cd backend
+python -m evals.run retrieval                    # no API key needed
+python -m evals.run retrieval --update-baseline  # after an intended change
+python -m evals.run answers                      # 46 LLM calls, about 10 minutes
 ```
 
 ## Setup

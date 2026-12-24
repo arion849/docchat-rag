@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from app.services import embeddings, rag, vector_store
 
 FAKE_HITS = [
@@ -237,6 +239,19 @@ def test_build_prompt_numbers_sources():
     assert prompt.index("CONTEXT:") < prompt.index("QUESTION:")
 
 
+def test_summary_prompt_labels_both_ends_of_each_passage():
+    """Stops section numbers in the text being cited as source numbers."""
+    from app.models.schemas import SourceChunk
+
+    source = SourceChunk(
+        text="SECTION 12. Utilities.", score=None, chunk_index=0, document_id="d"
+    )
+    prompt = rag.build_prompt("Summarize", [source], mode="summary")
+    assert "Only [Source 1] to [Source 1] exist" in prompt
+    assert "Utilities.\n(end of passage, cite as [Source 1])" in prompt
+    assert "end of passage" not in rag.build_prompt("What?", [source])
+
+
 def test_build_prompt_names_documents_when_context_spans_several():
     """Cross-document context labels each source with its filename."""
     from app.models.schemas import SourceChunk
@@ -379,3 +394,44 @@ def test_provider_quota_error_is_explained(client, monkeypatch):
 
 def test_query_rejects_oversized_input(client):
     assert client.post("/query", json={"question": "x" * 2001}).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/query", "/query/stream"])
+def test_native_gpt_oss_citations_are_normalised(client, monkeypatch, path):
+    """gpt-oss writes 【Source 1】; the UI and citation parser expect [Source 1]."""
+
+    class GptOssLLM(FakeLLM):
+        def complete(self, system_prompt: str, user_prompt: str) -> str:
+            return "The fee is $75\u3010Source\u202f1\u3011."
+
+        def complete_stream(self, system_prompt: str, user_prompt: str):
+            yield from ("The fee is $75\u3010", "Source\u202f1", "\u3011.")
+
+    hit = {
+        "text": "A late fee of $75 applies.",
+        "score": 0.9,
+        "chunk_index": 0,
+        "document_id": "d",
+        "filename": "lease.txt",
+        "page": None,
+    }
+    monkeypatch.setattr(
+        embeddings, "embed_texts", lambda texts: [[0.0, 0.0, 0.0] for _ in texts]
+    )
+    monkeypatch.setattr(
+        vector_store,
+        "query_chunks",
+        lambda emb, owner, top_k=3, document_id=None: [hit],
+    )
+    monkeypatch.setattr(rag, "get_llm", lambda: GptOssLLM())
+
+    resp = client.post(path, json={"question": "What is the late fee?"})
+
+    if path == "/query":
+        answer, cited = resp.json()["answer"], resp.json()["cited"]
+    else:
+        events = parse_sse(resp.text)
+        answer = "".join(data["text"] for name, data in events if name == "delta")
+        cited = events[-1][1]["cited"]
+    assert answer == "The fee is $75[Source\u202f1]."
+    assert cited == [0]
