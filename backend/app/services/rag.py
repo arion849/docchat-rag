@@ -51,6 +51,10 @@ _SUMMARY_RE = re.compile(
 # Matches "[Source 2]", "[Sources 1 and 3]", "[source 1, 2]", ...
 _CITATION_RE = re.compile(r"\[\s*sources?\b([^\]]*)\]", re.IGNORECASE)
 
+# gpt-oss often writes 【Source 2】, its native citation style, whatever the
+# prompt says. One character maps to one, so this is safe on streamed pieces.
+_BRACKETS = str.maketrans("【】", "[]")
+
 
 def _format_history(history: list[ChatTurn]) -> str:
     """Render the most recent turns, with long answers truncated."""
@@ -81,8 +85,12 @@ def build_prompt(
         # When retrieval spans documents, name each one so the answer can
         # say where a fact came from ("According to lease.pdf ...").
         multi_doc = len({source.document_id for source in sources}) > 1
+        # A summary cites a dozen passages, and a document's own "SECTION 12"
+        # headings get mistaken for source numbers. Repeating the label after
+        # each passage prevents that.
         context = "\n\n".join(
             f"[Source {i}]{_source_label(source, multi_doc)}\n{source.text}"
+            + (f"\n(end of passage, cite as [Source {i}])" if mode == "summary" else "")
             for i, source in enumerate(sources, start=1)
         )
     else:
@@ -90,7 +98,9 @@ def build_prompt(
     if mode == "summary":
         context = (
             "The context below is passages from the document in reading order. "
-            "Long documents are sampled evenly from start to end.\n\n"
+            "Long documents are sampled evenly from start to end. Only "
+            f"[Source 1] to [Source {len(sources)}] exist; the document's own "
+            "section numbers are not source numbers.\n\n"
         ) + context
     parts = []
     if history:
@@ -162,7 +172,7 @@ def answer_question(payload: QueryRequest, owner: str) -> QueryResponse:
     sources = _retrieve(payload, owner, mode)
     prompt = build_prompt(payload.question, sources, payload.history, mode)
     llm = get_llm()
-    answer = llm.complete(SYSTEM_PROMPT, prompt)
+    answer = llm.complete(SYSTEM_PROMPT, prompt).translate(_BRACKETS)
     cited = extract_citations(answer, len(sources))
     return QueryResponse(
         answer=answer,
@@ -197,6 +207,7 @@ def stream_answer(payload: QueryRequest, owner: str) -> Iterator[tuple[str, dict
     prompt = build_prompt(payload.question, sources, payload.history, mode)
     answer_parts: list[str] = []
     for text in llm.complete_stream(SYSTEM_PROMPT, prompt):
+        text = text.translate(_BRACKETS)
         answer_parts.append(text)
         yield ("delta", {"text": text})
     answer = "".join(answer_parts)
