@@ -164,9 +164,24 @@ What this shows:
 The set is small and hand-written, so one question moves a score by about 3
 points. Use it to compare versions, not as a general accuracy claim.
 
-**Answers** from the real LLM are scored for correct facts, for citations that
-point at the evidence, and for admitting when the document has no answer. This
-needs an API key and hasn't been run yet.
+**Answers** come from the real LLM (gpt-oss-120b on Groq, one run, one
+document at a time). Scoring is rule-based: expected facts, cited passages and
+"I don't know".
+
+| Measure | Result |
+|---|---|
+| Correct when retrieval found the evidence | 29/29 |
+| Cited passages contain the evidence, when it was found | 25/29 |
+| Says "I don't know" when the document has no answer | 10/10 |
+| Correct overall | 30/36 |
+
+All six wrong answers happened because retrieval missed the passage. Five of
+them said "I don't know"; one follow-up (*"Can I keep the ones I don't use?"*)
+confidently answered about the wrong topic. One answer counted as correct,
+*"How much notice before moving out?"*, gave the right number from a different
+clause. The four citation misses were a missing citation, a wrong passage, a
+source number that doesn't exist, and one of two passages left uncited. Every
+answer is in [`answers.json`](backend/evals/answers.json).
 
 ```bash
 cd backend
