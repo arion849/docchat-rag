@@ -23,6 +23,9 @@ class DocumentInfo(BaseModel):
     document_id: str
     filename: str
     num_chunks: int
+    is_sample: bool = Field(
+        default=False, description="The shared built-in sample; can't be deleted."
+    )
 
 
 class DeleteResponse(BaseModel):
@@ -35,20 +38,21 @@ class DeleteResponse(BaseModel):
 class ChatTurn(BaseModel):
     """One prior question/answer pair, used for follow-up questions."""
 
-    question: str
-    answer: str
+    question: str = Field(..., max_length=2000)
+    answer: str = Field(..., max_length=20000)
 
 
 class QueryRequest(BaseModel):
     """Incoming question from the user."""
 
-    question: str = Field(..., min_length=1)
+    question: str = Field(..., min_length=1, max_length=2000)
     document_id: str | None = Field(
         default=None,
         description="Restrict retrieval to one document. None = search all.",
     )
     history: list[ChatTurn] = Field(
         default_factory=list,
+        max_length=20,
         description="Prior turns, oldest first, so follow-ups have context. "
         "Only the most recent turns are included in the prompt.",
     )

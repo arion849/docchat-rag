@@ -150,8 +150,12 @@ export default function UploadArea({
           >
             No document handy? Try a sample lease
           </button>
+          <p className="mt-4 text-[11.5px] leading-snug text-mute">
+            Only this browser can see your uploads. They&apos;re deleted after
+            about 24 hours. Passages are sent to an AI provider to answer you.
+          </p>
           {error && (
-            <p className="mt-5 text-[12.5px] leading-snug text-red-700">
+            <p role="alert" className="mt-5 text-[12.5px] leading-snug text-red-700">
               {error}
             </p>
           )}
@@ -201,14 +205,16 @@ export default function UploadArea({
                         {d.num_chunks} passages
                       </span>
                     </button>
-                    <button
-                      onClick={() => onDeleteSaved(d.document_id)}
-                      aria-label={`Delete ${d.filename}`}
-                      title="Delete this document"
-                      className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-[13px] text-faint transition-all hover:bg-[#f3eee1] hover:text-ink active:scale-90"
-                    >
-                      ✕
-                    </button>
+                    {!d.is_sample && (
+                      <button
+                        onClick={() => onDeleteSaved(d.document_id)}
+                        aria-label={`Delete ${d.filename}`}
+                        title="Delete this document"
+                        className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-[13px] text-faint transition-all hover:bg-[#f3eee1] hover:text-ink active:scale-90"
+                      >
+                        ✕
+                      </button>
+                    )}
                   </motion.li>
                 ))}
               </AnimatePresence>

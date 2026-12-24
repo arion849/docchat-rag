@@ -9,9 +9,11 @@ number so citations can point back into the original document.
 import io
 import re
 from bisect import bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import docx
+from docx.text.paragraph import Paragraph
 from pypdf import PdfReader
 
 from app.config import settings
@@ -39,7 +41,7 @@ def extract_pages(file_bytes: bytes, content_type: str) -> list[str]:
         raw_pages = [(page.extract_text() or "") for page in reader.pages]
     elif content_type == DOCX_CONTENT_TYPE:
         document = docx.Document(io.BytesIO(file_bytes))
-        raw_pages = ["\n\n".join(p.text for p in document.paragraphs if p.text.strip())]
+        raw_pages = ["\n\n".join(_docx_blocks(document))]
     elif content_type == "text/plain":
         try:
             raw = file_bytes.decode("utf-8")
@@ -49,6 +51,33 @@ def extract_pages(file_bytes: bytes, content_type: str) -> list[str]:
     else:
         raise ValueError(f"Unsupported content type: {content_type}")
     return [_normalize_whitespace(page) for page in raw_pages]
+
+
+def _docx_blocks(container) -> Iterator[str]:
+    """Yield paragraphs and table rows in document order.
+
+    `document.paragraphs` skips tables, which is where leases and policies
+    tend to keep their fees and limits.
+    """
+    for block in container.iter_inner_content():
+        if isinstance(block, Paragraph):
+            if block.text.strip():
+                yield block.text
+            continue
+        rows = []
+        for row in block.rows:
+            cells, seen = [], set()
+            for cell in row.cells:
+                if cell._tc in seen:  # merged cells repeat across the row
+                    continue
+                seen.add(cell._tc)
+                text = " ".join(_docx_blocks(cell)).strip()
+                if text:
+                    cells.append(text)
+            if cells:
+                rows.append(" | ".join(cells))
+        if rows:
+            yield "\n".join(rows)
 
 
 def extract_text(file_bytes: bytes, content_type: str) -> str:

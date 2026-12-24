@@ -22,11 +22,18 @@ SYSTEM_PROMPT = (
     "You are DocChat, a careful assistant that answers strictly from the "
     "provided document context. If the answer is not in the context, say you "
     "don't know. Cite passages inline using their bracketed labels, e.g. "
-    "[Source 2], and only cite sources you actually used. Do not invent "
+    "[Source 2], and only cite sources you actually used. Always use exactly "
+    "that citation format. Keep answers short: plain sentences or a simple "
+    "bullet list, without headings or tables. Do not invent "
     "facts. When a CONVERSATION SO FAR section is present, use it only to "
     "resolve what the question refers to — the answer itself must still "
     "come from CONTEXT."
 )
+
+
+class DocumentNotFoundError(Exception):
+    """The requested document doesn't exist for this visitor (or expired)."""
+
 
 # Bounds keep the prompt small on long chats: history is a courtesy for
 # follow-ups ("what about cats?"), not a transcript replay.
@@ -81,7 +88,10 @@ def build_prompt(
     else:
         context = "(no relevant context found)"
     if mode == "summary":
-        context = "The context below is the document in reading order.\n\n" + context
+        context = (
+            "The context below is passages from the document in reading order. "
+            "Long documents are sampled evenly from start to end.\n\n"
+        ) + context
     parts = []
     if history:
         parts.append(f"CONVERSATION SO FAR:\n{_format_history(history)}")
@@ -118,25 +128,27 @@ def _resolve_mode(payload: QueryRequest) -> Literal["qa", "summary"]:
 
 
 def _retrieve(
-    payload: QueryRequest, mode: Literal["qa", "summary"]
+    payload: QueryRequest, owner: str, mode: Literal["qa", "summary"]
 ) -> list[SourceChunk]:
     """Fetch context: top-k similar chunks, or the document in reading order."""
     if mode == "summary":
         hits = vector_store.get_document_chunks(
-            payload.document_id, settings.summary_context_chars
+            payload.document_id, owner, settings.summary_context_chars
         )
     else:
         question_embedding = embeddings.embed_texts([payload.question])[0]
         hits = vector_store.query_chunks(
-            question_embedding, document_id=payload.document_id
+            question_embedding, owner, document_id=payload.document_id
         )
+    if payload.document_id is not None and not hits:
+        raise DocumentNotFoundError(payload.document_id)
     return [SourceChunk(**hit) for hit in hits]
 
 
-def answer_question(payload: QueryRequest) -> QueryResponse:
+def answer_question(payload: QueryRequest, owner: str) -> QueryResponse:
     """End-to-end RAG for a single question."""
     mode = _resolve_mode(payload)
-    sources = _retrieve(payload, mode)
+    sources = _retrieve(payload, owner, mode)
     prompt = build_prompt(payload.question, sources, payload.history, mode)
     llm = get_llm()
     answer = llm.complete(SYSTEM_PROMPT, prompt)
@@ -151,7 +163,7 @@ def answer_question(payload: QueryRequest) -> QueryResponse:
     )
 
 
-def stream_answer(payload: QueryRequest) -> Iterator[tuple[str, dict]]:
+def stream_answer(payload: QueryRequest, owner: str) -> Iterator[tuple[str, dict]]:
     """End-to-end RAG, yielding (event, data) pairs for SSE delivery.
 
     Event order: one "sources" (retrieved chunks + model + mode, sent up
@@ -161,7 +173,7 @@ def stream_answer(payload: QueryRequest) -> Iterator[tuple[str, dict]]:
     spans marking the sentences that back it.
     """
     mode = _resolve_mode(payload)
-    sources = _retrieve(payload, mode)
+    sources = _retrieve(payload, owner, mode)
     llm = get_llm()
     yield (
         "sources",

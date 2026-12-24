@@ -136,3 +136,25 @@ def test_extract_docx_paragraphs():
 def test_extract_rejects_unknown_content_type():
     with pytest.raises(ValueError):
         extract_text(b"data", "application/json")
+
+
+def test_docx_tables_are_extracted_in_document_order():
+    """Fees often live in tables; merged cells must not repeat their text."""
+    import io
+
+    import docx
+
+    from app.services import chunking
+
+    document = docx.Document()
+    document.add_paragraph("Before.")
+    table = document.add_table(2, 2)
+    table.cell(0, 0).merge(table.cell(0, 1)).text = "Fees"
+    table.cell(1, 0).text = "Late penalty"
+    table.cell(1, 1).text = "$975"
+    document.add_paragraph("After.")
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    [text] = chunking.extract_pages(buffer.getvalue(), chunking.DOCX_CONTENT_TYPE)
+    assert text == "Before.\n\nFees\nLate penalty | $975\n\nAfter."

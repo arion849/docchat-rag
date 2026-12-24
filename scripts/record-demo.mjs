@@ -17,8 +17,8 @@
  * Beats: sample lease → question (streamed answer, inline citation click,
  * highlighted supporting lines) → one-click summary → upload a second
  * document → ask across all documents (passages labeled per file).
- * Note: each run leaves the uploaded insurance fixture on the target
- * instance's shelf.
+ * Each run is its own anonymous session, so its upload stays private and
+ * expires by itself.
  */
 import { createRequire } from "node:module";
 import { mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
@@ -49,7 +49,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Wait until the newest answer bubble's text stops growing (stream done). */
 async function waitForStreamEnd(page, timeoutMs = 90_000) {
-  const answers = page.locator("p.whitespace-pre-wrap");
+  const answers = page.locator("[data-testid=answer]");
   const deadline = Date.now() + timeoutMs;
   let previous = "";
   while (Date.now() < deadline) {

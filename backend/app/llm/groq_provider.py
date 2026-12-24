@@ -14,6 +14,12 @@ class GroqProvider:
         self.model = settings.groq_model
         self._client = Groq(api_key=settings.groq_api_key)
 
+        self._options: dict = {"temperature": 0.2, "max_tokens": 2048}
+        if "gpt-oss" in self.model:
+            # Reasoning tokens count against the free quota; answering from
+            # supplied context doesn't need much deliberation.
+            self._options["extra_body"] = {"reasoning_effort": "low"}
+
     def _messages(self, system_prompt: str, user_prompt: str) -> list[dict]:
         return [
             {"role": "system", "content": system_prompt},
@@ -25,7 +31,7 @@ class GroqProvider:
         resp = self._client.chat.completions.create(
             model=self.model,
             messages=self._messages(system_prompt, user_prompt),
-            temperature=0.2,
+            **self._options,
         )
         return resp.choices[0].message.content or ""
 
@@ -34,7 +40,7 @@ class GroqProvider:
         stream = self._client.chat.completions.create(
             model=self.model,
             messages=self._messages(system_prompt, user_prompt),
-            temperature=0.2,
+            **self._options,
             stream=True,
         )
         for chunk in stream:

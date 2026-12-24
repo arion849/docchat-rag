@@ -44,15 +44,17 @@ passage labeled with its source file. Still frame:
   lexically aligning answer sentences with passage sentences: deterministic
   and free (no second LLM call)
 - **Ask across all documents** — one click switches the chat from a single
-  file to the whole shelf; retrieval spans every ingested document and each
+  file to your whole shelf; retrieval spans every document on it and each
   cited passage is labeled with the file it came from
 - **Pluggable LLM**: defaults to Groq (free tier); switch to Claude or GPT-4o
   with one config change
 - Clean **FastAPI** backend (routers / services / models) and a
   **Next.js + Tailwind** frontend
 - **One-click sample document** — try the demo without uploading anything
-- **Document shelf** — previously ingested documents are listed on the
-  landing card; reopen one with a click or delete it
+- **Document shelf** — your recent uploads are listed on the landing card;
+  reopen one with a click or delete it
+- **Private by default, no sign-up** — each browser gets an anonymous session
+  and only ever sees its own uploads, which are deleted after about 24 hours
 - **Per-IP rate limiting** so the public demo can run safely on a shared LLM key
 - **Pytest** suite (offline, mocked providers) and **GitHub Actions** CI
 - No hardcoded secrets — everything via environment variables
@@ -80,7 +82,7 @@ flowchart TD
     end
 
     subgraph LLMs["LLM abstraction (1 config switch)"]
-        GR[Groq<br/>llama-3.3-70b-versatile]
+        GR[Groq<br/>gpt-oss-120b]
         AN[Anthropic<br/>Claude]
         OA[OpenAI<br/>GPT-4o]
     end
@@ -206,6 +208,11 @@ The demo runs on **Railway** (backend, Dockerfile build) and **Vercel**
 The Dockerfile bakes the ~80MB ONNX embedding model into the image at build
 time, so the service answers immediately after every deploy. Per-IP rate
 limits (`RATE_LIMIT_QUERY`, `RATE_LIMIT_UPLOAD`) protect the shared LLM key.
+
+**Keeping it cheap:** Railway bills mostly for memory. Embedding in small
+batches (`EMBEDDING_BATCH_SIZE=4`) cut the peak from about 750MB to 280MB in a
+200-chunk benchmark, with no loss of speed. Set a usage limit in Railway's
+workspace settings as a hard stop; the LLM runs on Groq's free tier.
 
 ### Frontend — Vercel
 

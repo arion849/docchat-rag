@@ -16,6 +16,8 @@ RUN python -c "from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2; 
 COPY --chown=appuser . .
 
 EXPOSE 8000
-# Shell form so Railway's $PORT is expanded; proxy flags so request.client.host
-# is the real visitor IP (needed for per-IP rate limiting behind Railway's proxy).
-CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips "*"
+# Railway's edge sets X-Real-IP itself, so visitors can't forge it to dodge the
+# rate limits. Unset this if the container is exposed without such a proxy.
+ENV CLIENT_IP_HEADER=x-real-ip
+# Shell form so Railway's $PORT is expanded.
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
